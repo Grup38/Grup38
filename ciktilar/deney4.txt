@@ -1,0 +1,90 @@
+=========== YAPILANDIRMA ===========
+Çalışma süresi : 60 sn
+Kilitlenme modu: kapalı
+Tamponlar (1):
+  A    kapasite = 5
+İş parçacıkları (14):
+  P1   üretici   okur: -   yazar: A   her 50 ms
+  P2   üretici   okur: -   yazar: A   her 50 ms
+  P3   üretici   okur: -   yazar: A   her 50 ms
+  P4   üretici   okur: -   yazar: A   her 50 ms
+  C1   tüketici  okur: A   yazar: -   her 10 ms
+  C2   tüketici  okur: A   yazar: -   her 10 ms
+  C3   tüketici  okur: A   yazar: -   her 10 ms
+  C4   tüketici  okur: A   yazar: -   her 10 ms
+  C5   tüketici  okur: A   yazar: -   her 10 ms
+  C6   tüketici  okur: A   yazar: -   her 10 ms
+  C7   tüketici  okur: A   yazar: -   her 10 ms
+  C8   tüketici  okur: A   yazar: -   her 10 ms
+  C9   tüketici  okur: A   yazar: -   her 10 ms
+  C10  tüketici  okur: A   yazar: -   her 10 ms
+====================================
+[    0.123 ms] [DEDEKTÖR] Kilitlenme dedektörü başladı (her 200 ms'de tarar)
+[    0.184 ms] P1 başladı (üretici, A tamponuna her 50 ms'de yazacak)
+[    0.258 ms] P2 başladı (üretici, A tamponuna her 50 ms'de yazacak)
+[    0.334 ms] P3 başladı (üretici, A tamponuna her 50 ms'de yazacak)
+[    0.377 ms] P4 başladı (üretici, A tamponuna her 50 ms'de yazacak)
+[    0.456 ms] C1 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    0.530 ms] C2 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    0.650 ms] C3 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    0.704 ms] C4 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    0.780 ms] C5 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    0.827 ms] C6 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    0.907 ms] C7 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    0.961 ms] C8 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    1.036 ms] C9 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    1.089 ms] C10 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[12013.099 ms] [DEDEKTÖR] Kaynak çekişmesi: A kilidini 2 thread bekliyor;
+[60001.170 ms] === Süre doldu (60 sn), program durduruluyor ===
+[60001.410 ms] C10 durdu (toplam 475 öğe tüketti)
+[60001.440 ms] C1 durdu (toplam 482 öğe tüketti)
+[60001.454 ms] C3 durdu (toplam 473 öğe tüketti)
+[60001.475 ms] C4 durdu (toplam 478 öğe tüketti)
+[60001.496 ms] C5 durdu (toplam 480 öğe tüketti)
+[60001.505 ms] C2 durdu (toplam 477 öğe tüketti)
+[60001.524 ms] C7 durdu (toplam 477 öğe tüketti)
+[60001.569 ms] C8 durdu (toplam 477 öğe tüketti)
+[60001.609 ms] C6 durdu (toplam 481 öğe tüketti)
+[60001.646 ms] C9 durdu (toplam 476 öğe tüketti)
+[60003.007 ms] P3 durdu (toplam 1194 öğe üretti)
+[60003.054 ms] P2 durdu (toplam 1194 öğe üretti)
+[60003.098 ms] P4 durdu (toplam 1194 öğe üretti)
+[60003.127 ms] P1 durdu (toplam 1194 öğe üretti)
+[60063.244 ms] [DEDEKTÖR] Durdu (toplam 0 kilitlenme tespit edildi)
+
+=============== PERFORMANS RAPORU ===============
+Çalışma süresi             : 60.00 sn
+Toplam üretilen öğe        : 4776
+Toplam tüketilen öğe       : 4776
+VERİM (throughput)         : 79.6 öğe/sn (tüketim)
+Üretim hızı                : 79.6 öğe/sn
+
+Öğelerin tamponda bekleme süreleri:
+  A   eklenen:   4776  çıkarılan:   4776  ort. bekleme:     0.09 ms  en uzun:     0.33 ms  kalan: 0/5
+ORTALAMA BEKLEME SÜRESİ    : 0.09 ms (tüm tamponlar)
+
+İş parçacığı bloke olma süreleri (kilit veya dolu/boş tampon beklerken):
+  P1   üretici  işlem:   1194  bloke:      62.8 ms (%  0.1)
+  P2   üretici  işlem:   1194  bloke:      64.2 ms (%  0.1)
+  P3   üretici  işlem:   1194  bloke:      58.0 ms (%  0.1)
+  P4   üretici  işlem:   1194  bloke:      57.4 ms (%  0.1)
+  C1   tüketici işlem:    482  bloke:   55095.4 ms (% 91.8)
+  C2   tüketici işlem:    477  bloke:   55147.4 ms (% 91.9)
+  C3   tüketici işlem:    473  bloke:   55189.0 ms (% 92.0)
+  C4   tüketici işlem:    478  bloke:   55138.0 ms (% 91.9)
+  C5   tüketici işlem:    480  bloke:   55116.4 ms (% 91.9)
+  C6   tüketici işlem:    481  bloke:   55105.8 ms (% 91.8)
+  C7   tüketici işlem:    477  bloke:   55147.0 ms (% 91.9)
+  C8   tüketici işlem:    477  bloke:   55145.3 ms (% 91.9)
+  C9   tüketici işlem:    476  bloke:   55155.9 ms (% 91.9)
+  C10  tüketici işlem:    475  bloke:   55167.8 ms (% 91.9)
+ORTALAMA BLOKE SÜRESİ      : 39403.6 ms (thread başına, %65.7)
+
+Kilit istatistikleri:
+  A   kilidi:   9563 kez alındı,   3210 kez çekişme (%33.6)
+
+KİLİTLENME SAYISI          : 0
+KİLİTLENME SIKLIĞI         : 0.0 / dakika
+CPU süresi                 : 667.1 ms
+CPU KULLANIMI              : %1.11 (bir çekirdeğin yüzdesi olarak)
+=================================================
