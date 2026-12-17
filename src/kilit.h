@@ -41,6 +41,7 @@ typedef struct {
     double        bekleme_basi_ms;      /* Beklemeye başladığı an                */
     double        toplam_bloke_ms;      /* Toplam bekleyerek geçirdiği süre      */
     int           kurban;               /* Dedektör bu thread'i kurban seçti mi  */
+    int           kurban_secilme;       /* Şimdiye kadar kaç kez kurban seçildi  */
 } ThreadKaydi;
 
 /* Ortak kayıt tablosu ve onu koruyan kilit (dedektör de kullanır) */

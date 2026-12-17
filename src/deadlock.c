@@ -135,14 +135,23 @@ static void tara(double *son_rapor_ms)
             }
         }
         if (!zaten_secildi) {
-            /* Kurban: döngüdeki en büyük numaralı thread */
+            /* ADİL KURBAN SEÇİMİ (açlığı önlemek için):
+             * Döngüdekilerden şimdiye kadar EN AZ kurban seçilmiş olanı seç.
+             * Böylece hep aynı thread geri çekilmez; çok kez geri çekilmiş
+             * olan thread'in önceliği artar (yaşlandırma / aging fikri).
+             * Eşitlik olursa daha büyük numaralı thread seçilir. */
             kurban = dongu[0];
             for (int i = 1; i < dongu_uzunlugu; i++) {
-                if (dongu[i] > kurban) {
-                    kurban = dongu[i];
+                int aday = dongu[i];
+                int aday_sayi  = thread_kayitlari[aday].kurban_secilme;
+                int kurban_sayi = thread_kayitlari[kurban].kurban_secilme;
+                if (aday_sayi < kurban_sayi ||
+                    (aday_sayi == kurban_sayi && aday > kurban)) {
+                    kurban = aday;
                 }
             }
             thread_kayitlari[kurban].kurban = 1;
+            thread_kayitlari[kurban].kurban_secilme++;
             kilitlenme_sayisi++;
         }
     }
