@@ -1,0 +1,39 @@
+/*
+ * producer.c - Üretici (producer) iş parçacığı
+ * Grup 38 - İşletim Sistemleri Dönem Projesi
+ *
+ * Üretici, program çalıştığı sürece:
+ *   1) bir tamsayı üretir,
+ *   2) bu sayıyı çıktı tamponuna koyar (tampon doluysa bekler),
+ *   3) config'te verilen süre kadar uyur.
+ * Tampon kapatıldığında (süre dolunca) döngüden çıkar.
+ */
+#include "isci.h"
+#include "utils.h"
+
+void *uretici_calis(void *arg)
+{
+    IsciBilgi *bilgi = (IsciBilgi *)arg;   /* void* -> asıl türüne çevir */
+    const char *ad   = bilgi->ayar->ad;
+    int sayac = 0;
+
+    log_yaz("%s başladı (üretici, %s tamponuna her %d ms'de yazacak)",
+            ad, bilgi->cikti->ad, bilgi->ayar->aralik_ms);
+
+    while (1) {
+        /* Üretilen sayı: thread no * 100000 + sıra. Örn. P1 -> 100001, 100002...
+         * Böylece logda bir sayıyı kimin ürettiği anlaşılır. */
+        int deger = bilgi->no * 100000 + (++sayac);
+
+        if (tampon_ekle(bilgi->cikti, deger) != 0) {
+            break;                          /* Tampon kapandı: süre doldu */
+        }
+        bilgi->islem_sayisi++;
+        log_yaz("%s, %s tamponuna %d koydu", ad, bilgi->cikti->ad, deger);
+
+        ms_uyu(bilgi->ayar->aralik_ms);     /* Bir sonraki üretime kadar bekle */
+    }
+
+    log_yaz("%s durdu (toplam %ld öğe üretti)", ad, bilgi->islem_sayisi);
+    return NULL;
+}
