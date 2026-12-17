@@ -54,9 +54,6 @@ extern int             kayitli_kilit_sayisi;
 /* Config'teki thread adlarını kayıt tablosuna yazar. Thread'ler başlamadan çağrılır. */
 void izleme_baslat(const Yapilandirma *cfg);
 
-/* Kilit loglarını açar (1) veya kapatır (0). */
-void kilit_loglari_ayarla(int acik);
-
 /* İzlenen kilidi hazırlar / yok eder. */
 void kilit_olustur(IzlenenKilit *k, const char *ad);
 void kilit_yok_et(IzlenenKilit *k);

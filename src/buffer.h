@@ -16,14 +16,26 @@
 #include "config.h"
 #include "kilit.h"
 
+/* Tampondaki bir öğe: değeri ve tampona konulduğu an (bekleme süresi için) */
+typedef struct {
+    int    deger;
+    double eklenme_ms;
+} Oge;
+
 typedef struct {
     char ad[MAKS_AD];         /* Tamponun adı, örn. "A"                      */
-    int *dizi;                /* Öğelerin tutulduğu dizi (raf)               */
+    Oge *dizi;                /* Öğelerin tutulduğu dizi (raf)               */
     int  kapasite;            /* Rafın kaç öğe alabileceği                   */
     int  bas;                 /* Sıradaki ALINACAK öğenin yeri              */
     int  son;                 /* Sıradaki öğenin KONULACAĞI boş yer          */
     int  sayi;                /* Şu an tamponda kaç öğe var                  */
     int  kapali;              /* 1 ise program bitiyor, kimse beklemesin     */
+
+    /* Performans ölçümleri (kilit tutulurken güncellenir) */
+    long   eklenen;           /* Toplam eklenen öğe sayısı                   */
+    long   cikarilan;         /* Toplam çıkarılan öğe sayısı                 */
+    double toplam_bekleme_ms; /* Çıkarılan öğelerin tamponda bekleme toplamı  */
+    double en_uzun_bekleme_ms;/* Bir öğenin tamponda beklediği en uzun süre  */
 
     IzlenenKilit    kilit;      /* Vitrinin anahtarı (izlenen mutex)          */
     pthread_cond_t  yer_acildi; /* Zil: tamponda yer açıldı (üreticiler için) */

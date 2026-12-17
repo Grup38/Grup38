@@ -21,4 +21,15 @@ void ms_uyu(int ms);
  */
 void log_yaz(const char *bicim, ...);
 
+/*
+ * Ayrıntılı log (üretme/tüketme/kilit olayları) açık mı?
+ * -q seçeneğiyle kapatılır; kilitlenme raporları ve özet her zaman yazılır.
+ */
+void ayrintili_log_ayarla(int acik);
+int  ayrintili_log(void);
+
+/* Programın şimdiye kadar kullandığı toplam CPU süresi (ms):
+ * kullanıcı modu + çekirdek (sistem) modu, tüm thread'ler dahil. */
+double cpu_suresi_ms(void);
+
 #endif /* UTILS_H */

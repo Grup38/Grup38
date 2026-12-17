@@ -30,7 +30,9 @@ void *uretici_calis(void *arg)
             break;                          /* Program kapanıyor */
         }
         bilgi->islem_sayisi++;
-        log_yaz("%s, %s tamponuna %d koydu", ad, bilgi->cikti->ad, deger);
+        if (ayrintili_log()) {
+            log_yaz("%s, %s tamponuna %d koydu", ad, bilgi->cikti->ad, deger);
+        }
 
         ms_uyu(bilgi->ayar->aralik_ms);     /* Bir sonraki üretime kadar bekle */
     }

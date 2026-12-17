@@ -2,7 +2,10 @@
  * main.c - Programın giriş noktası
  * Grup 38 - İşletim Sistemleri Dönem Projesi
  *
- * Kullanım: ./uretici_tuketici <config_dosyasi>
+ * Kullanım: ./uretici_tuketici [-q] <config_dosyasi>
+ *   -q : sessiz mod. Üretme/tüketme/kilit olayları loglanmaz; yalnızca
+ *        kilitlenme dedektörünün raporları ve sonuç raporu yazılır.
+ *        Uzun deneylerde çıktının çok büyümemesi için kullanılır.
  *
  * Akış:
  *   1) Config dosyasını oku
@@ -10,7 +13,7 @@
  *   3) Kilitlenme dedektörünü ve her üretici/tüketici için bir thread başlat
  *   4) Config'teki süre (t) kadar bekle
  *   5) Kapanışı başlat, tamponları kapat, tüm thread'lerin bitmesini bekle
- *   6) Özet bilgileri yazdır ve kaynakları serbest bırak
+ *   6) Performans raporunu yazdır ve kaynakları serbest bırak
  */
 #include <stdio.h>
 #include <pthread.h>
@@ -19,6 +22,7 @@
 #include "isci.h"
 #include "kilit.h"
 #include "deadlock.h"
+#include "metrik.h"
 #include "utils.h"
 
 /* Büyük diziler static: main'in yığınına (stack) değil kalıcı belleğe konur */
@@ -29,13 +33,22 @@ static pthread_t    thread_idleri[MAKS_THREAD];
 
 int main(int argc, char *argv[])
 {
-    if (argc < 2) {
-        fprintf(stderr, "Kullanım: %s <config_dosyasi>\n", argv[0]);
+    /* Komut satırı: [-q] <config_dosyasi> */
+    const char *config_yolu = NULL;
+    for (int i = 1; i < argc; i++) {
+        if (argv[i][0] == '-' && argv[i][1] == 'q' && argv[i][2] == '\0') {
+            ayrintili_log_ayarla(0);        /* Sessiz mod */
+        } else {
+            config_yolu = argv[i];
+        }
+    }
+    if (config_yolu == NULL) {
+        fprintf(stderr, "Kullanım: %s [-q] <config_dosyasi>\n", argv[0]);
         return 1;
     }
 
     /* 1) Config dosyasını oku */
-    if (config_oku(argv[1], &cfg) != 0) {
+    if (config_oku(config_yolu, &cfg) != 0) {
         fprintf(stderr, "Config dosyası okunamadı, program sonlandırılıyor.\n");
         return 1;
     }
@@ -83,6 +96,7 @@ int main(int argc, char *argv[])
 
     /* 4) Config'teki süre kadar bekle (ana thread uyur, işçiler çalışır) */
     ms_uyu(cfg.calisma_suresi_sn * 1000);
+    double sure_ms = gecen_ms();            /* Ölçüm süresi: t dolduğu an */
     log_yaz("=== Süre doldu (%d sn), program durduruluyor ===", cfg.calisma_suresi_sn);
 
     /* 5) Kapanış: önce herkese "kapanıyoruz" de, sonra tamponları kapatıp
@@ -96,24 +110,12 @@ int main(int argc, char *argv[])
     }
     pthread_join(dedektor, NULL);
 
-    /* 6) Özet */
-    printf("\n================= ÖZET =================\n");
-    for (int i = 0; i < cfg.thread_sayisi; i++) {
-        printf("  %-4s %s %ld öğe", isciler[i].ayar->ad,
-               isciler[i].ayar->tur == THREAD_URETICI ? "üretti :" : "tüketti:",
-               isciler[i].islem_sayisi);
-        if (isciler[i].kurban_sayisi > 0) {
-            printf("  (%ld kez kurban seçildi)", isciler[i].kurban_sayisi);
-        }
-        printf("\n");
-    }
+    double cpu_ms  = cpu_suresi_ms();       /* Kullanılan CPU süresi */
+
+    /* 6) Performans raporu, ardından kaynakları serbest bırak */
+    performans_raporu_yazdir(&cfg, tamponlar, isciler, sure_ms, cpu_ms);
     for (int i = 0; i < cfg.tampon_sayisi; i++) {
-        printf("  %s tamponunda kalan: %d öğe | %s kilidi %ld kez alındı, %ld kez çekişme oldu\n",
-               tamponlar[i].ad, tamponlar[i].sayi, tamponlar[i].ad,
-               tamponlar[i].kilit.alinma_sayisi, tamponlar[i].kilit.cekisme_sayisi);
         tampon_yok_et(&tamponlar[i]);
     }
-    printf("  Tespit edilen kilitlenme sayısı: %d\n", tespit_edilen_kilitlenme_sayisi());
-    printf("========================================\n");
     return 0;
 }

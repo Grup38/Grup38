@@ -21,8 +21,8 @@ int tampon_baslat(Tampon *t, const char *ad, int kapasite)
     memset(t, 0, sizeof(*t));
     strncpy(t->ad, ad, MAKS_AD - 1);
 
-    /* Raf için bellek ayır: kapasite kadar int */
-    t->dizi = malloc(sizeof(int) * kapasite);
+    /* Raf için bellek ayır: kapasite kadar öğe */
+    t->dizi = malloc(sizeof(Oge) * kapasite);
     if (t->dizi == NULL) {
         fprintf(stderr, "Bellek ayrılamadı: %s tamponu\n", ad);
         return -1;
@@ -52,16 +52,27 @@ void tampon_yok_et(Tampon *t)
 /* Kilit tutulurken çağrılır: rafın sonuna bir öğe koyar. */
 static void rafa_koy(Tampon *t, int deger)
 {
-    t->dizi[t->son] = deger;
+    t->dizi[t->son].deger = deger;
+    t->dizi[t->son].eklenme_ms = gecen_ms();    /* Konulduğu anı kaydet */
     t->son = (t->son + 1) % t->kapasite;        /* Sona gelince başa dön */
     t->sayi++;
+    t->eklenen++;
     pthread_cond_signal(&t->oge_geldi);         /* "Öğe geldi" zilini çal */
 }
 
 /* Kilit tutulurken çağrılır: rafın başından bir öğe alır. */
 static int raftan_al(Tampon *t)
 {
-    int deger = t->dizi[t->bas];
+    int deger = t->dizi[t->bas].deger;
+
+    /* Öğenin tamponda ne kadar beklediğini hesapla (ortalama bekleme için) */
+    double bekleme = gecen_ms() - t->dizi[t->bas].eklenme_ms;
+    t->toplam_bekleme_ms += bekleme;
+    if (bekleme > t->en_uzun_bekleme_ms) {
+        t->en_uzun_bekleme_ms = bekleme;
+    }
+    t->cikarilan++;
+
     t->bas = (t->bas + 1) % t->kapasite;        /* Sona gelince başa dön */
     t->sayi--;
     pthread_cond_signal(&t->yer_acildi);        /* "Yer açıldı" zilini çal */

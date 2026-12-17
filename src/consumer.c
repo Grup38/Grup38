@@ -27,7 +27,9 @@ static void normal_dongu(IsciBilgi *bilgi)
             break;                          /* Program kapanıyor */
         }
         bilgi->islem_sayisi++;
-        log_yaz("%s, %s tamponundan %d aldı", ad, bilgi->girdi->ad, deger);
+        if (ayrintili_log()) {
+            log_yaz("%s, %s tamponundan %d aldı", ad, bilgi->girdi->ad, deger);
+        }
 
         ms_uyu(bilgi->ayar->aralik_ms);     /* Hesaplamayı simüle et */
 
@@ -36,7 +38,9 @@ static void normal_dongu(IsciBilgi *bilgi)
             if (tampon_ekle(bilgi->cikti, deger, bilgi->id) != 0) {
                 break;
             }
-            log_yaz("%s, %d değerini %s tamponuna aktardı", ad, deger, bilgi->cikti->ad);
+            if (ayrintili_log()) {
+                log_yaz("%s, %d değerini %s tamponuna aktardı", ad, deger, bilgi->cikti->ad);
+            }
         }
     }
 }
@@ -58,15 +62,19 @@ static void ic_ice_kilit_dongusu(IsciBilgi *bilgi)
             /* Dedektör bizi kurban seçti: kilitleri bıraktık, biraz bekleyip
              * diğer thread'in işini bitirmesine izin veriyoruz. */
             bilgi->kurban_sayisi++;
-            log_yaz("%s kurban seçildiği için kilitlerini bıraktı, %d ms sonra tekrar deneyecek",
-                    ad, bilgi->ayar->aralik_ms * 3);
+            if (ayrintili_log()) {
+                log_yaz("%s kurban seçildiği için kilitlerini bıraktı, %d ms sonra tekrar deneyecek",
+                        ad, bilgi->ayar->aralik_ms * 3);
+            }
             ms_uyu(bilgi->ayar->aralik_ms * 3);
             continue;
         }
         if (sonuc == 1) {
             bilgi->islem_sayisi++;
-            log_yaz("%s, %d değerini %s tamponundan %s tamponuna aktardı",
-                    ad, deger, bilgi->girdi->ad, bilgi->cikti->ad);
+            if (ayrintili_log()) {
+                log_yaz("%s, %d değerini %s tamponundan %s tamponuna aktardı",
+                        ad, deger, bilgi->girdi->ad, bilgi->cikti->ad);
+            }
         } else {
             ms_uyu(bilgi->ayar->aralik_ms); /* Aktarılacak öğe yoktu */
         }

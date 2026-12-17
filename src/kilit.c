@@ -25,7 +25,6 @@ int             kayitli_kilit_sayisi = 0;
 
 /* atomic_int: birden fazla thread'in kilitsiz güvenle okuyup yazabildiği tamsayı */
 static atomic_int kapanis = 0;
-static int kilit_loglari = 1;
 
 void izleme_baslat(const Yapilandirma *cfg)
 {
@@ -37,11 +36,6 @@ void izleme_baslat(const Yapilandirma *cfg)
         thread_kayitlari[i].durum = DURUM_CALISIYOR;
     }
     pthread_mutex_unlock(&izleme_kilidi);
-}
-
-void kilit_loglari_ayarla(int acik)
-{
-    kilit_loglari = acik;
 }
 
 const char *thread_adi(int id)
@@ -97,7 +91,7 @@ static void alindi_olarak_kaydet(IzlenenKilit *k, int id, double bekleme_basi, i
     }
     pthread_mutex_unlock(&izleme_kilidi);
 
-    if (id >= 0 && kilit_loglari) {
+    if (id >= 0 && ayrintili_log()) {
         log_yaz("%s, %s kilidini aldı", thread_adi(id), k->ad);
     }
 }
@@ -123,7 +117,7 @@ int kilit_al(IzlenenKilit *k, int id)
     }
     pthread_mutex_unlock(&izleme_kilidi);
 
-    if (id >= 0 && kilit_loglari) {
+    if (id >= 0 && ayrintili_log()) {
         log_yaz("%s, %s kilidini bekliyor (kilit şu an %s'de)",
                 thread_adi(id), k->ad, sahip >= 0 ? thread_adi(sahip) : "-");
     }
@@ -173,7 +167,7 @@ void kilit_birak(IzlenenKilit *k, int id)
 
     pthread_mutex_unlock(&k->mutex);
 
-    if (id >= 0 && kilit_loglari) {
+    if (id >= 0 && ayrintili_log()) {
         log_yaz("%s, %s kilidini bıraktı", thread_adi(id), k->ad);
     }
 }
@@ -193,7 +187,7 @@ void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id, const char *ned
     }
     pthread_mutex_unlock(&izleme_kilidi);
 
-    if (id >= 0 && kilit_loglari) {
+    if (id >= 0 && ayrintili_log()) {
         log_yaz("%s bekliyor: %s (%s kilidini bıraktı)", thread_adi(id), neden, k->ad);
     }
 
@@ -207,7 +201,7 @@ void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id, const char *ned
     }
     pthread_mutex_unlock(&izleme_kilidi);
 
-    if (id >= 0 && kilit_loglari) {
+    if (id >= 0 && ayrintili_log()) {
         log_yaz("%s uyandı ve %s kilidini geri aldı", thread_adi(id), k->ad);
     }
 }
