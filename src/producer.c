@@ -6,9 +6,10 @@
  *   1) bir tamsayı üretir,
  *   2) bu sayıyı çıktı tamponuna koyar (tampon doluysa bekler),
  *   3) config'te verilen süre kadar uyur.
- * Tampon kapatıldığında (süre dolunca) döngüden çıkar.
+ * Program kapanırken (süre dolunca) döngüden çıkar.
  */
 #include "isci.h"
+#include "kilit.h"
 #include "utils.h"
 
 void *uretici_calis(void *arg)
@@ -20,13 +21,13 @@ void *uretici_calis(void *arg)
     log_yaz("%s başladı (üretici, %s tamponuna her %d ms'de yazacak)",
             ad, bilgi->cikti->ad, bilgi->ayar->aralik_ms);
 
-    while (1) {
+    while (!kapaniyor_mu()) {
         /* Üretilen sayı: thread no * 100000 + sıra. Örn. P1 -> 100001, 100002...
          * Böylece logda bir sayıyı kimin ürettiği anlaşılır. */
         int deger = bilgi->no * 100000 + (++sayac);
 
-        if (tampon_ekle(bilgi->cikti, deger) != 0) {
-            break;                          /* Tampon kapandı: süre doldu */
+        if (tampon_ekle(bilgi->cikti, deger, bilgi->id) != 0) {
+            break;                          /* Program kapanıyor */
         }
         bilgi->islem_sayisi++;
         log_yaz("%s, %s tamponuna %d koydu", ad, bilgi->cikti->ad, deger);
@@ -34,6 +35,7 @@ void *uretici_calis(void *arg)
         ms_uyu(bilgi->ayar->aralik_ms);     /* Bir sonraki üretime kadar bekle */
     }
 
+    thread_bitti(bilgi->id);
     log_yaz("%s durdu (toplam %ld öğe üretti)", ad, bilgi->islem_sayisi);
     return NULL;
 }

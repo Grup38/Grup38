@@ -3,16 +3,18 @@
  * Grup 38 - İşletim Sistemleri Dönem Projesi
  *
  * Senkronizasyon yaklaşımı:
- *   - Her tamponun kendi mutex'i (kilit) vardır. Tampona dokunan her kod
+ *   - Her tamponun kendi izlenen kilidi vardır. Tampona dokunan her kod
  *     önce bu kilidi alır, işi bitince bırakır (kritik bölge).
  *   - Tampon doluysa üretici, 'yer_acildi' koşul değişkeninde uyur.
  *   - Tampon boşsa tüketici, 'oge_geldi' koşul değişkeninde uyur.
- *   - pthread_cond_wait uyurken kilidi otomatik bırakır, uyanınca geri alır.
+ *   - kosul_bekle (pthread_cond_wait) uyurken kilidi otomatik bırakır,
+ *     uyanınca geri alır.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "buffer.h"
+#include "utils.h"
 
 int tampon_baslat(Tampon *t, const char *ad, int kapasite)
 {
@@ -32,7 +34,7 @@ int tampon_baslat(Tampon *t, const char *ad, int kapasite)
     t->kapali = 0;
 
     /* Kilidi ve iki zili (koşul değişkenlerini) başlat */
-    pthread_mutex_init(&t->kilit, NULL);
+    kilit_olustur(&t->kilit, ad);
     pthread_cond_init(&t->yer_acildi, NULL);
     pthread_cond_init(&t->oge_geldi, NULL);
     return 0;
@@ -40,88 +42,140 @@ int tampon_baslat(Tampon *t, const char *ad, int kapasite)
 
 void tampon_yok_et(Tampon *t)
 {
-    pthread_mutex_destroy(&t->kilit);
+    kilit_yok_et(&t->kilit);
     pthread_cond_destroy(&t->yer_acildi);
     pthread_cond_destroy(&t->oge_geldi);
     free(t->dizi);
     t->dizi = NULL;
 }
 
-int tampon_ekle(Tampon *t, int deger)
+/* Kilit tutulurken çağrılır: rafın sonuna bir öğe koyar. */
+static void rafa_koy(Tampon *t, int deger)
 {
-    pthread_mutex_lock(&t->kilit);              /* Anahtarı al */
-
-    /* Tampon doluysa yer açılana kadar uyu.
-     * 'if' değil 'while' kullanıyoruz: uyanınca durumu TEKRAR kontrol
-     * etmeliyiz, çünkü başka bir üretici boşalan yeri bizden önce
-     * doldurmuş olabilir. */
-    while (t->sayi == t->kapasite && !t->kapali) {
-        pthread_cond_wait(&t->yer_acildi, &t->kilit);
-    }
-
-    if (t->kapali) {                            /* Program bitiyor */
-        pthread_mutex_unlock(&t->kilit);
-        return -1;
-    }
-
-    /* ---- Kritik bölge: öğeyi rafa koy ---- */
     t->dizi[t->son] = deger;
     t->son = (t->son + 1) % t->kapasite;        /* Sona gelince başa dön */
     t->sayi++;
-    /* -------------------------------------- */
-
     pthread_cond_signal(&t->oge_geldi);         /* "Öğe geldi" zilini çal */
-    pthread_mutex_unlock(&t->kilit);            /* Anahtarı bırak */
-    return 0;
 }
 
-int tampon_cikar(Tampon *t, int *deger)
+/* Kilit tutulurken çağrılır: rafın başından bir öğe alır. */
+static int raftan_al(Tampon *t)
 {
-    pthread_mutex_lock(&t->kilit);              /* Anahtarı al */
+    int deger = t->dizi[t->bas];
+    t->bas = (t->bas + 1) % t->kapasite;        /* Sona gelince başa dön */
+    t->sayi--;
+    pthread_cond_signal(&t->yer_acildi);        /* "Yer açıldı" zilini çal */
+    return deger;
+}
 
-    /* Tampon boşsa öğe gelene kadar uyu */
-    while (t->sayi == 0 && !t->kapali) {
-        pthread_cond_wait(&t->oge_geldi, &t->kilit);
-    }
-
-    if (t->kapali) {                            /* Program bitiyor */
-        pthread_mutex_unlock(&t->kilit);
+int tampon_ekle(Tampon *t, int deger, int id)
+{
+    if (kilit_al(&t->kilit, id) != 0) {         /* Anahtarı al */
         return -1;
     }
 
-    /* ---- Kritik bölge: öğeyi raftan al ---- */
-    *deger = t->dizi[t->bas];
-    t->bas = (t->bas + 1) % t->kapasite;        /* Sona gelince başa dön */
-    t->sayi--;
-    /* --------------------------------------- */
+    /* Tampon doluysa yer açılana kadar uyu. 'while': uyanınca tekrar
+     * kontrol et, çünkü boşalan yeri başka bir üretici kapmış olabilir. */
+    char neden[40];
+    snprintf(neden, sizeof(neden), "%s tamponu dolu", t->ad);
+    while (t->sayi == t->kapasite && !t->kapali) {
+        kosul_bekle(&t->yer_acildi, &t->kilit, id, neden);
+    }
 
-    pthread_cond_signal(&t->yer_acildi);        /* "Yer açıldı" zilini çal */
-    pthread_mutex_unlock(&t->kilit);            /* Anahtarı bırak */
+    if (t->kapali) {                            /* Program bitiyor */
+        kilit_birak(&t->kilit, id);
+        return -1;
+    }
+
+    rafa_koy(t, deger);                         /* Kritik bölge */
+    kilit_birak(&t->kilit, id);                 /* Anahtarı bırak */
     return 0;
+}
+
+int tampon_cikar(Tampon *t, int *deger, int id)
+{
+    if (kilit_al(&t->kilit, id) != 0) {
+        return -1;
+    }
+
+    char neden[40];
+    snprintf(neden, sizeof(neden), "%s tamponu boş", t->ad);
+    while (t->sayi == 0 && !t->kapali) {
+        kosul_bekle(&t->oge_geldi, &t->kilit, id, neden);
+    }
+
+    if (t->kapali) {
+        kilit_birak(&t->kilit, id);
+        return -1;
+    }
+
+    *deger = raftan_al(t);                      /* Kritik bölge */
+    kilit_birak(&t->kilit, id);
+    return 0;
+}
+
+int tampon_aktar(Tampon *kaynak, Tampon *hedef, int id, int isleme_ms, int *deger)
+{
+    /* 1) Kaynak tamponun kilidini al */
+    int sonuc = kilit_al(&kaynak->kilit, id);
+    if (sonuc != 0) {
+        return sonuc;
+    }
+
+    /* 2) Kilidi tutarken işlem yapıyormuş gibi bekle. Bu bekleme, diğer
+     *    thread'in de kendi ilk kilidini almasına fırsat verir. */
+    ms_uyu(isleme_ms);
+
+    /* 3) Kaynak kilidi ELİMİZDEYKEN hedef tamponun kilidini almaya çalış */
+    sonuc = kilit_al(&hedef->kilit, id);
+    if (sonuc != 0) {
+        /* Kapanış veya kurban: elimizdeki kilidi de bırakıp geri çekil */
+        kilit_birak(&kaynak->kilit, id);
+        return sonuc;
+    }
+
+    /* 4) İki kilit de bizde: öğe varsa ve hedefte yer varsa taşı */
+    int aktarildi = 0;
+    if (kaynak->kapali || hedef->kapali) {
+        aktarildi = -1;
+    } else if (kaynak->sayi > 0 && hedef->sayi < hedef->kapasite) {
+        *deger = raftan_al(kaynak);
+        rafa_koy(hedef, *deger);
+        aktarildi = 1;
+    }
+
+    /* 5) Kilitleri alış sırasının tersiyle bırak */
+    kilit_birak(&hedef->kilit, id);
+    kilit_birak(&kaynak->kilit, id);
+    return aktarildi;
 }
 
 void tampon_kapat(Tampon *t)
 {
-    pthread_mutex_lock(&t->kilit);
+    kilit_al(&t->kilit, -1);                    /* Ana thread (-1) */
     t->kapali = 1;
     /* broadcast: bu zilde uyuyan HERKESİ uyandırır (signal sadece birini) */
     pthread_cond_broadcast(&t->yer_acildi);
     pthread_cond_broadcast(&t->oge_geldi);
-    pthread_mutex_unlock(&t->kilit);
+    kilit_birak(&t->kilit, -1);
 }
 
-int tampon_dolu_mu(Tampon *t)
+int tampon_dolu_mu(Tampon *t, int id)
 {
-    pthread_mutex_lock(&t->kilit);
+    if (kilit_al(&t->kilit, id) != 0) {
+        return -1;
+    }
     int dolu = (t->sayi == t->kapasite);
-    pthread_mutex_unlock(&t->kilit);
+    kilit_birak(&t->kilit, id);
     return dolu;
 }
 
-int tampon_bos_mu(Tampon *t)
+int tampon_bos_mu(Tampon *t, int id)
 {
-    pthread_mutex_lock(&t->kilit);
+    if (kilit_al(&t->kilit, id) != 0) {
+        return -1;
+    }
     int bos = (t->sayi == 0);
-    pthread_mutex_unlock(&t->kilit);
+    kilit_birak(&t->kilit, id);
     return bos;
 }

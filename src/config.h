@@ -43,6 +43,8 @@ typedef struct {
     ThreadAyar threadler[MAKS_THREAD];
     int        thread_sayisi;
     int        calisma_suresi_sn;   /* t:20 satırındaki değer (saniye) */
+    int        kilitlenme_modu;     /* deadlock:1 satırı varsa 1: aktaran
+                                       tüketiciler iki kilidi iç içe alır  */
 } Yapilandirma;
 
 /*

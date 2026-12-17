@@ -9,6 +9,8 @@
  *   A>C1       -> C1 tüketicisi A tamponundan okur
  *   B>C3>A     -> C3, B'den okur, işleyip A'ya yazar
  *   P1:2       -> P1 her 2 ms'de bir çalışır
+ *   deadlock:1 -> kilitlenme deneyi modu (aktaran tüketiciler, örn. A>C1>B,
+ *                 iki tamponun kilidini aynı anda / iç içe alır)
  */
 #include <stdio.h>
 #include <string.h>
@@ -311,6 +313,13 @@ int config_oku(const char *dosya_yolu, Yapilandirma *cfg)
             sonuc = tampon_satiri(cfg, satir, satir_no);
         } else if (strchr(satir, '>') != NULL) {
             sonuc = baglanti_satiri(cfg, satir, satir_no);
+        } else if (strncmp(satir, "deadlock:", 9) == 0) {
+            /* Kilitlenme deneyi modu: deadlock:1 açık, deadlock:0 kapalı */
+            if (sscanf(satir, "deadlock:%d", &cfg->kilitlenme_modu) != 1) {
+                fprintf(stderr, "Config hatası (satır %d): 'deadlock:1' biçiminde olmalı\n",
+                        satir_no);
+                sonuc = -1;
+            }
         } else if (satir[0] == 't' && satir[1] == ':') {
             if (sscanf(satir, "t:%d", &cfg->calisma_suresi_sn) != 1 ||
                 cfg->calisma_suresi_sn <= 0) {
@@ -345,6 +354,7 @@ void config_yazdir(const Yapilandirma *cfg)
 {
     printf("=========== YAPILANDIRMA ===========\n");
     printf("Çalışma süresi : %d sn\n", cfg->calisma_suresi_sn);
+    printf("Kilitlenme modu: %s\n", cfg->kilitlenme_modu ? "AÇIK (iç içe kilit)" : "kapalı");
 
     printf("Tamponlar (%d):\n", cfg->tampon_sayisi);
     for (int i = 0; i < cfg->tampon_sayisi; i++) {

@@ -15,9 +15,12 @@
 typedef struct {
     const ThreadAyar *ayar;    /* Config'ten gelen ayarlar (ad, tür, aralık) */
     int     no;                /* Thread'in sıra numarası (1'den başlar)     */
+    int     id;                /* Kayıt tablosundaki kimliği (no - 1)        */
+    int     ic_ice_kilit;      /* 1 ise aktarım iki kilidi iç içe alarak yapılır */
     Tampon *girdi;             /* Okunacak tampon (üreticide NULL)           */
     Tampon *cikti;             /* Yazılacak tampon (tüketicide NULL olabilir) */
     long    islem_sayisi;      /* Üretilen / tüketilen öğe sayısı            */
+    long    kurban_sayisi;     /* Kilitlenme çözmek için kaç kez geri çekildi */
 } IsciBilgi;
 
 /* pthread_create ile başlatılacak thread fonksiyonları.
