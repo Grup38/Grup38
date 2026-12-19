@@ -3,7 +3,8 @@
  * Grup 38 - İşletim Sistemleri Dönem Projesi
  *
  * Ölçülen metrikler:
- *   - Verim (throughput)          : saniyede tüketilen öğe sayısı
+ *   - Verim (throughput)          : saniyede yapılan tüketim işlemi sayısı
+ *                                   (ve sistemden çıkan öğe sayısı)
  *   - Ortalama bekleme süresi     : bir öğenin tamponda ortalama bekleme süresi
  *   - İş parçacığı bloke süreleri : her thread'in kilit/tampon bekleyerek
  *                                   geçirdiği toplam süre

@@ -11,8 +11,18 @@ void zaman_baslat(void);
 /* Program başladığından beri geçen süreyi milisaniye olarak döndürür. */
 double gecen_ms(void);
 
-/* Verilen milisaniye kadar çağıran thread'i uyutur. */
+/*
+ * Verilen milisaniye kadar çağıran thread'i uyutur.
+ * Kapanış bildirilirse (kapanis_bildir) uyku hemen yarıda kesilir;
+ * böylece uzun aralıklı thread'ler program sonunda beklemeden çıkar.
+ */
 void ms_uyu(int ms);
+
+/* Programın kapandığını bildirir ve uyuyan tüm thread'leri uyandırır. */
+void kapanis_bildir(void);
+
+/* Kapanış bildirildi mi? (1: evet, 0: hayır) */
+int kapanis_bildirildi_mi(void);
 
 /*
  * Ekrana zaman damgalı bir log satırı yazar. printf gibi kullanılır:

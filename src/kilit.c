@@ -10,7 +10,6 @@
 #include <string.h>
 #include <errno.h>
 #include <time.h>
-#include <stdatomic.h>
 #include "kilit.h"
 #include "utils.h"
 
@@ -23,8 +22,6 @@ int             kayitli_thread_sayisi = 0;
 IzlenenKilit   *kilit_listesi[MAKS_TAMPON];
 int             kayitli_kilit_sayisi = 0;
 
-/* atomic_int: birden fazla thread'in kilitsiz güvenle okuyup yazabildiği tamsayı */
-static atomic_int kapanis = 0;
 
 void izleme_baslat(const Yapilandirma *cfg)
 {
@@ -48,12 +45,20 @@ const char *thread_adi(int id)
 
 void kapanisi_baslat(void)
 {
-    atomic_store(&kapanis, 1);
+    kapanis_bildir();               /* utils: bayrağı kur, uyuyanları uyandır */
 }
 
 int kapaniyor_mu(void)
 {
-    return atomic_load(&kapanis);
+    return kapanis_bildirildi_mi();
+}
+
+void izleme_rol_ayarla(int id, IzlenenKilit *girdi_kilidi, IzlenenKilit *cikti_kilidi)
+{
+    pthread_mutex_lock(&izleme_kilidi);
+    thread_kayitlari[id].girdi_kilidi = girdi_kilidi;
+    thread_kayitlari[id].cikti_kilidi = cikti_kilidi;
+    pthread_mutex_unlock(&izleme_kilidi);
 }
 
 void kilit_olustur(IzlenenKilit *k, const char *ad)
@@ -172,7 +177,8 @@ void kilit_birak(IzlenenKilit *k, int id)
     }
 }
 
-void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id, const char *neden)
+void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id,
+                 int yer_bekliyor, const char *neden)
 {
     double basla = gecen_ms();
 
@@ -181,6 +187,8 @@ void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id, const char *ned
     k->sahip = -1;
     if (id >= 0) {
         thread_kayitlari[id].durum = DURUM_KOSUL_BEKLIYOR;
+        thread_kayitlari[id].kosul_kilidi = k;
+        thread_kayitlari[id].yer_bekliyor = yer_bekliyor;
         strncpy(thread_kayitlari[id].bekleme_nedeni, neden,
                 sizeof(thread_kayitlari[id].bekleme_nedeni) - 1);
         thread_kayitlari[id].bekleme_basi_ms = basla;

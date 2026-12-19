@@ -16,20 +16,29 @@ void performans_raporu_yazdir(const Yapilandirma *cfg, const Tampon *tamponlar,
     double sure_sn = sure_ms / 1000.0;
 
     /* ---- Üretim ve tüketim toplamları ---- */
-    long uretilen = 0, tuketilen = 0;
+    /* tuketilen: TÜM tüketim işlemleri (aktaran tüketicilerin işlemleri dahil;
+     *            bir öğe zincirde birden fazla kez tüketilebilir)
+     * nihai    : sistemden ÇIKAN öğeler (çıktı tamponu olmayan tüketiciler) */
+    long uretilen = 0, tuketilen = 0, nihai = 0;
     for (int i = 0; i < cfg->thread_sayisi; i++) {
         if (isciler[i].ayar->tur == THREAD_URETICI) {
             uretilen += isciler[i].islem_sayisi;
         } else {
             tuketilen += isciler[i].islem_sayisi;
+            if (isciler[i].cikti == NULL) {
+                nihai += isciler[i].islem_sayisi;
+            }
         }
     }
 
     printf("\n=============== PERFORMANS RAPORU ===============\n");
     printf("Çalışma süresi             : %.2f sn\n", sure_sn);
     printf("Toplam üretilen öğe        : %ld\n", uretilen);
-    printf("Toplam tüketilen öğe       : %ld\n", tuketilen);
-    printf("VERİM (throughput)         : %.1f öğe/sn (tüketim)\n", tuketilen / sure_sn);
+    printf("Toplam tüketim işlemi      : %ld (aktarımlar dahil)\n", tuketilen);
+    printf("Sistemden çıkan öğe        : %ld (nihai tüketim)\n", nihai);
+    printf("VERİM (throughput)         : %.1f işlem/sn (toplam tüketim işlemi)\n",
+           tuketilen / sure_sn);
+    printf("Nihai verim                : %.1f öğe/sn (sistemden çıkan öğe)\n", nihai / sure_sn);
     printf("Üretim hızı                : %.1f öğe/sn\n", uretilen / sure_sn);
 
     /* ---- Tampon bazında öğe bekleme süreleri ---- */

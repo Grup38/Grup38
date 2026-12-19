@@ -84,6 +84,11 @@ int main(int argc, char *argv[])
         bilgi->islem_sayisi  = 0;
         bilgi->kurban_sayisi = 0;
 
+        /* Dedektör için: bu thread hangi tampondan okuyor, hangisine yazıyor */
+        izleme_rol_ayarla(i,
+                          bilgi->girdi ? &bilgi->girdi->kilit : NULL,
+                          bilgi->cikti ? &bilgi->cikti->kilit : NULL);
+
         /* Türüne göre hangi fonksiyonu çalıştıracağını seç */
         void *(*fonksiyon)(void *) =
             (ayar->tur == THREAD_URETICI) ? uretici_calis : tuketici_calis;

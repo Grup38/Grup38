@@ -4,11 +4,13 @@
  *
  * Ayrı bir "dedektör" thread'i belirli aralıklarla kayıt tablosuna
  * (kilit.h) bakar ve şunları tespit eder:
- *   1) Döngüsel bekleme  : Bekleme grafiğinde (wait-for graph) döngü
- *   2) Bloke thread'ler  : Uzun süredir kilit veya tampon bekleyenler
- *   3) Kaynak çekişmesi  : Aynı kilidi aynı anda bekleyen birden çok thread
- * Döngü bulunursa bir "kurban" thread seçilir; kurban elindeki kilitleri
- * bırakıp geri çekilir ve kilitlenme çözülür.
+ *   1) Döngüsel bekleme  : Bekleme grafiğinde (wait-for graph) kilit döngüsü
+ *   2) Tampon kilitlenmesi: Dolu/boş tamponlar yüzünden birbirini sonsuza
+ *                          kadar bekleyen thread grupları
+ *   3) Bloke thread'ler  : Uzun süredir kilit veya tampon bekleyenler
+ *   4) Kaynak çekişmesi  : Aynı kilidi aynı anda bekleyen birden çok thread
+ * Kilit döngüsü bulunursa bir "kurban" thread seçilir; kurban elindeki
+ * kilitleri bırakıp geri çekilir ve kilitlenme çözülür.
  */
 #ifndef DEADLOCK_H
 #define DEADLOCK_H

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <time.h>
+#include <errno.h>
 #include <pthread.h>
 #include <sys/resource.h>
 #include "utils.h"
@@ -16,6 +17,11 @@ static struct timespec baslangic;
  * PTHREAD_MUTEX_INITIALIZER ile kilit, init çağrısı olmadan hazır olur. */
 static pthread_mutex_t log_kilidi = PTHREAD_MUTEX_INITIALIZER;
 
+/* Kesilebilir uyku için: kapanışta tüm uyuyanları uyandıran bir zil */
+static pthread_mutex_t uyku_kilidi = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  uyku_zili;
+static int             kapanis = 0;
+
 /* Ayrıntılı log bayrağı (program başında bir kez ayarlanır, sonra sadece okunur) */
 static int ayrintili = 1;
 
@@ -23,6 +29,13 @@ void zaman_baslat(void)
 {
     /* CLOCK_MONOTONIC: bilgisayar saati değiştirilse bile geri gitmeyen saat */
     clock_gettime(CLOCK_MONOTONIC, &baslangic);
+
+    /* Uyku zilini de MONOTONIC saatle çalışacak şekilde hazırla */
+    pthread_condattr_t ozellik;
+    pthread_condattr_init(&ozellik);
+    pthread_condattr_setclock(&ozellik, CLOCK_MONOTONIC);
+    pthread_cond_init(&uyku_zili, &ozellik);
+    pthread_condattr_destroy(&ozellik);
 }
 
 double gecen_ms(void)
@@ -35,11 +48,41 @@ double gecen_ms(void)
 
 void ms_uyu(int ms)
 {
-    /* nanosleep saniye + nanosaniye ister: 2500 ms -> 2 sn + 500.000.000 ns */
-    struct timespec sure;
-    sure.tv_sec  = ms / 1000;
-    sure.tv_nsec = (long)(ms % 1000) * 1000000L;
-    nanosleep(&sure, NULL);
+    /* Uyanma anını hesapla: şimdi + ms (saniye + nanosaniye olarak) */
+    struct timespec son_an;
+    clock_gettime(CLOCK_MONOTONIC, &son_an);
+    son_an.tv_sec  += ms / 1000;
+    son_an.tv_nsec += (long)(ms % 1000) * 1000000L;
+    if (son_an.tv_nsec >= 1000000000L) {
+        son_an.tv_sec++;
+        son_an.tv_nsec -= 1000000000L;
+    }
+
+    /* Süre dolana VEYA kapanış bildirilene kadar zilde uyu.
+     * nanosleep yerine bunu kullanıyoruz çünkü nanosleep yarıda kesilemez. */
+    pthread_mutex_lock(&uyku_kilidi);
+    while (!kapanis) {
+        if (pthread_cond_timedwait(&uyku_zili, &uyku_kilidi, &son_an) == ETIMEDOUT) {
+            break;                          /* Süre doldu */
+        }
+    }
+    pthread_mutex_unlock(&uyku_kilidi);
+}
+
+void kapanis_bildir(void)
+{
+    pthread_mutex_lock(&uyku_kilidi);
+    kapanis = 1;
+    pthread_cond_broadcast(&uyku_zili);     /* Uyuyan herkesi uyandır */
+    pthread_mutex_unlock(&uyku_kilidi);
+}
+
+int kapanis_bildirildi_mi(void)
+{
+    pthread_mutex_lock(&uyku_kilidi);
+    int sonuc = kapanis;
+    pthread_mutex_unlock(&uyku_kilidi);
+    return sonuc;
 }
 
 void log_yaz(const char *bicim, ...)

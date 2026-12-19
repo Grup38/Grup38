@@ -90,7 +90,7 @@ int tampon_ekle(Tampon *t, int deger, int id)
     char neden[40];
     snprintf(neden, sizeof(neden), "%s tamponu dolu", t->ad);
     while (t->sayi == t->kapasite && !t->kapali) {
-        kosul_bekle(&t->yer_acildi, &t->kilit, id, neden);
+        kosul_bekle(&t->yer_acildi, &t->kilit, id, 1, neden);
     }
 
     if (t->kapali) {                            /* Program bitiyor */
@@ -112,7 +112,7 @@ int tampon_cikar(Tampon *t, int *deger, int id)
     char neden[40];
     snprintf(neden, sizeof(neden), "%s tamponu boş", t->ad);
     while (t->sayi == 0 && !t->kapali) {
-        kosul_bekle(&t->oge_geldi, &t->kilit, id, neden);
+        kosul_bekle(&t->oge_geldi, &t->kilit, id, 0, neden);
     }
 
     if (t->kapali) {

@@ -114,10 +114,13 @@ static int tampon_satiri(Yapilandirma *cfg, const char *satir, int satir_no)
 {
     char ad[MAKS_AD];
     int  kapasite;
-    char kapanis;
+    int  okunan = -1;     /* %n: sscanf'in o ana kadar kaç karakter okuduğu */
 
-    /* %15[^[] : '[' karakterine kadar en fazla 15 karakter oku (ad) */
-    if (sscanf(satir, "%15[^[][%d%c", ad, &kapasite, &kapanis) != 3 || kapanis != ']') {
+    /* %15[^[] : '[' karakterine kadar en fazla 15 karakter oku (ad).
+     * Sondaki %n sayesinde ']' karakterinden SONRA başka bir şey kalmadığını
+     * kontrol edebiliyoruz (örn. "A[3]xyz" reddedilir). */
+    if (sscanf(satir, "%15[^[][%d]%n", ad, &kapasite, &okunan) != 2 ||
+        okunan < 0 || satir[okunan] != '\0') {
         fprintf(stderr, "Config hatası (satır %d): tampon satırı 'A[22]' biçiminde olmalı: %s\n",
                 satir_no, satir);
         return -1;
@@ -144,22 +147,57 @@ static int tampon_satiri(Yapilandirma *cfg, const char *satir, int satir_no)
     return 0;
 }
 
+/*
+ * "anahtar:sayı" biçimindeki bir satırdan sayıyı okur (örn. "t:20").
+ * Sayıdan sonra başka karakter varsa (örn. "t:1abc") hata verir.
+ * Başarılıysa 0, hatalıysa -1 döndürür.
+ */
+static int tam_sayi_oku(const char *metin, int *deger)
+{
+    int okunan = -1;
+    if (sscanf(metin, "%d%n", deger, &okunan) != 1 || okunan < 0) {
+        return -1;
+    }
+    /* Sayıdan sonra yalnızca boşluk kalabilir */
+    for (const char *p = metin + okunan; *p != '\0'; p++) {
+        if (!isspace((unsigned char)*p)) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
 /* "P1>A", "A>C1" veya "B>C3>A" biçimindeki bağlantı satırı */
 static int baglanti_satiri(Yapilandirma *cfg, char *satir, int satir_no)
 {
     char *parca[3];
     int   parca_sayisi = 0;
 
-    /* strtok, metni '>' karakterlerinden böler: "B>C3>A" -> "B","C3","A" */
-    char *p = strtok(satir, ">");
-    while (p != NULL) {
+    /* Metni '>' karakterlerinden elle bölüyoruz: "B>C3>A" -> "B","C3","A".
+     * (strtok kullanmıyoruz, çünkü strtok "P1>>A" gibi boş parçaları sessizce
+     * atlar ve hatalı satırı kabul ederdi.) */
+    char *bas = satir;
+    while (1) {
+        char *ok = strchr(bas, '>');
+        if (ok != NULL) {
+            *ok = '\0';                         /* Parçayı burada bitir */
+        }
         if (parca_sayisi == 3) {
             fprintf(stderr, "Config hatası (satır %d): bir satırda en fazla iki '>' olabilir\n",
                     satir_no);
             return -1;
         }
-        parca[parca_sayisi++] = kirp(p);
-        p = strtok(NULL, ">");
+        parca[parca_sayisi] = kirp(bas);
+        if (parca[parca_sayisi][0] == '\0') {
+            fprintf(stderr, "Config hatası (satır %d): '>' işaretlerinin arasında ad eksik\n",
+                    satir_no);
+            return -1;
+        }
+        parca_sayisi++;
+        if (ok == NULL) {
+            break;
+        }
+        bas = ok + 1;
     }
     if (parca_sayisi < 2) {
         fprintf(stderr, "Config hatası (satır %d): eksik bağlantı satırı\n", satir_no);
@@ -222,23 +260,19 @@ static int baglanti_satiri(Yapilandirma *cfg, char *satir, int satir_no)
 }
 
 /* "P1:2" biçimindeki zamanlama satırı */
-static int zamanlama_satiri(Yapilandirma *cfg, const char *satir, int satir_no)
+static int zamanlama_satiri(Yapilandirma *cfg, char *satir, int satir_no)
 {
-    char ad[MAKS_AD];
-    int  aralik;
+    char *iki_nokta = strchr(satir, ':');
+    *iki_nokta = '\0';                          /* "P1" ve "2" olarak ikiye böl */
+    char *ad = kirp(satir);
+    int aralik;
 
-    if (sscanf(satir, "%15[^:]:%d", ad, &aralik) != 2) {
-        fprintf(stderr, "Config hatası (satır %d): zamanlama satırı 'P1:2' biçiminde olmalı: %s\n",
-                satir_no, satir);
+    if (!ad_gecerli_mi(ad) || tam_sayi_oku(iki_nokta + 1, &aralik) != 0 || aralik <= 0) {
+        fprintf(stderr, "Config hatası (satır %d): zamanlama satırı 'P1:2' biçiminde, "
+                        "pozitif tam sayı olmalı\n", satir_no);
         return -1;
     }
-    char *temiz_ad = kirp(ad);
-    if (!ad_gecerli_mi(temiz_ad) || aralik <= 0) {
-        fprintf(stderr, "Config hatası (satır %d): geçersiz ad veya süre: %s\n",
-                satir_no, satir);
-        return -1;
-    }
-    ThreadAyar *th = thread_bul_veya_ekle(cfg, temiz_ad);
+    ThreadAyar *th = thread_bul_veya_ekle(cfg, ad);
     if (th == NULL) {
         fprintf(stderr, "Config hatası (satır %d): en fazla %d thread tanımlanabilir\n",
                 satir_no, MAKS_THREAD);
@@ -315,15 +349,16 @@ int config_oku(const char *dosya_yolu, Yapilandirma *cfg)
             sonuc = baglanti_satiri(cfg, satir, satir_no);
         } else if (strncmp(satir, "deadlock:", 9) == 0) {
             /* Kilitlenme deneyi modu: deadlock:1 açık, deadlock:0 kapalı */
-            if (sscanf(satir, "deadlock:%d", &cfg->kilitlenme_modu) != 1) {
-                fprintf(stderr, "Config hatası (satır %d): 'deadlock:1' biçiminde olmalı\n",
+            if (tam_sayi_oku(satir + 9, &cfg->kilitlenme_modu) != 0 ||
+                (cfg->kilitlenme_modu != 0 && cfg->kilitlenme_modu != 1)) {
+                fprintf(stderr, "Config hatası (satır %d): 'deadlock:1' veya 'deadlock:0' olmalı\n",
                         satir_no);
                 sonuc = -1;
             }
         } else if (satir[0] == 't' && satir[1] == ':') {
-            if (sscanf(satir, "t:%d", &cfg->calisma_suresi_sn) != 1 ||
+            if (tam_sayi_oku(satir + 2, &cfg->calisma_suresi_sn) != 0 ||
                 cfg->calisma_suresi_sn <= 0) {
-                fprintf(stderr, "Config hatası (satır %d): 't:20' biçiminde pozitif süre olmalı\n",
+                fprintf(stderr, "Config hatası (satır %d): 't:20' biçiminde pozitif tam sayı olmalı\n",
                         satir_no);
                 sonuc = -1;
             }

@@ -42,6 +42,13 @@ typedef struct {
     double        toplam_bloke_ms;      /* Toplam bekleyerek geçirdiği süre      */
     int           kurban;               /* Dedektör bu thread'i kurban seçti mi  */
     int           kurban_secilme;       /* Şimdiye kadar kaç kez kurban seçildi  */
+
+    /* Tampon kaynaklı kilitlenmeyi tespit etmek için gereken bilgiler */
+    IzlenenKilit *kosul_kilidi;         /* KOSUL_BEKLIYOR iken: hangi tampon     */
+    int           yer_bekliyor;         /* 1: tamponda YER bekliyor (dolu),
+                                           0: tamponda ÖĞE bekliyor (boş)        */
+    IzlenenKilit *girdi_kilidi;         /* Okuduğu tamponun kilidi (yoksa NULL)  */
+    IzlenenKilit *cikti_kilidi;         /* Yazdığı tamponun kilidi (yoksa NULL)  */
 } ThreadKaydi;
 
 /* Ortak kayıt tablosu ve onu koruyan kilit (dedektör de kullanır) */
@@ -53,6 +60,11 @@ extern int             kayitli_kilit_sayisi;
 
 /* Config'teki thread adlarını kayıt tablosuna yazar. Thread'ler başlamadan çağrılır. */
 void izleme_baslat(const Yapilandirma *cfg);
+
+/* Thread'in hangi tampondan okuyup hangisine yazdığını kayda geçirir.
+ * Dedektör, "bu tamponu kim boşaltabilir / kim doldurabilir" sorusunu
+ * bu bilgiyle cevaplar. */
+void izleme_rol_ayarla(int id, IzlenenKilit *girdi_kilidi, IzlenenKilit *cikti_kilidi);
 
 /* İzlenen kilidi hazırlar / yok eder. */
 void kilit_olustur(IzlenenKilit *k, const char *ad);
@@ -71,9 +83,12 @@ void kilit_birak(IzlenenKilit *k, int id);
 
 /*
  * Kilidi bırakıp verilen koşul değişkeninde (zilde) uyur; uyanınca kilidi
- * geri alır (pthread_cond_wait). 'neden' kayıt tablosuna yazılır.
+ * geri alır (pthread_cond_wait).
+ * yer_bekliyor: 1 ise tampon dolu olduğu için yer, 0 ise boş olduğu için öğe
+ * bekleniyor. 'neden' kayıt tablosuna ve loga yazılan açıklamadır.
  */
-void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id, const char *neden);
+void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id,
+                 int yer_bekliyor, const char *neden);
 
 /* Thread'in bittiğini kayıt tablosuna yazar. */
 void thread_bitti(int id);
