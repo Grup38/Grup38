@@ -14,6 +14,11 @@
 #define MAKS_THREAD   64   /* En fazla kaç iş parçacığı olabilir        */
 #define MAKS_AD       16   /* Tampon / thread adlarının en uzun hali    */
 
+/* Sayısal değerlerin kabul edilen aralıkları (taşmayı önlemek için) */
+#define MAKS_KAPASITE 1000000   /* Bir tamponun en büyük kapasitesi       */
+#define MAKS_SURE_SN  86400     /* En uzun çalışma süresi: 24 saat        */
+#define MAKS_ARALIK_MS 3600000  /* En uzun thread aralığı: 1 saat         */
+
 /* İş parçacığının türü */
 typedef enum {
     THREAD_BELIRSIZ = 0,   /* Henüz bağlantı satırı okunmadı             */

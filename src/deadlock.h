@@ -19,6 +19,10 @@
  * arg: kullanılmaz (NULL verilir). Program kapanınca kendiliğinden biter. */
 void *dedektor_calis(void *arg);
 
+/* Program kapanmadan hemen önce ana thread tarafından çağrılır: son bir
+ * tarama yapar, böylece çalışmanın son anlarındaki kilitlenme de raporlanır. */
+void dedektor_son_tarama(void);
+
 /* Program boyunca tespit edilen kilitlenme sayısı. */
 int tespit_edilen_kilitlenme_sayisi(void);
 

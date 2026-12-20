@@ -104,6 +104,8 @@ int main(int argc, char *argv[])
     double sure_ms = gecen_ms();            /* Ölçüm süresi: t dolduğu an */
     log_yaz("=== Süre doldu (%d sn), program durduruluyor ===", cfg.calisma_suresi_sn);
 
+    dedektor_son_tarama();                  /* Son anlardaki kilitlenmeyi de yakala */
+
     /* 5) Kapanış: önce herkese "kapanıyoruz" de, sonra tamponları kapatıp
      *    zillerde uyuyanları uyandır, en son herkesin bitmesini bekle */
     kapanisi_baslat();

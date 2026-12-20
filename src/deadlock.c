@@ -35,6 +35,10 @@
 
 #define TARAMA_ARALIGI_MS   200    /* Dedektör kaç ms'de bir tarar            */
 #define BLOKE_ESIGI_MS      1000   /* Bu süreden uzun bekleyen "bloke" sayılır */
+#define TAMPON_ESIGI_MS     500    /* Tampon kilitlenmesi sayılması için grubun
+                                      tamamının en az bu kadar beklemiş olması
+                                      gerekir (anlık durumlar yanlış alarm
+                                      vermesin diye)                          */
 #define RAPOR_ARALIGI_MS    2000   /* Bloke/çekişme raporu en sık bu aralıkta  */
 
 /* Metin dizilerinin boyutları: en kötü durumda bile taşmayacak şekilde
@@ -44,6 +48,10 @@
 #define CEKISME_BOYUTU  (MAKS_TAMPON * 64)
 
 static int kilitlenme_sayisi = 0;
+
+/* tara() hem dedektör thread'inden hem de program sonundaki son taramada
+ * ana thread'den çağrılabilir; ikisi aynı anda çalışmasın diye kilit. */
+static pthread_mutex_t tarama_kilidi = PTHREAD_MUTEX_INITIALIZER;
 
 /* Aynı tampon kilitlenmesini her taramada yeniden saymamak için,
  * en son raporlanan kilitlenmiş thread kümesi saklanır. */
@@ -178,8 +186,8 @@ static int tampon_kilitlenmesi_bul(const Goruntu *g, int n, int *kume)
         if (!ilerler[i] && (g[i].durum == DURUM_KILIT_BEKLIYOR ||
                             g[i].durum == DURUM_KOSUL_BEKLIYOR)) {
             /* Anlık bir durum olmadığından emin olmak için: hepsi en az
-             * BLOKE_ESIGI_MS süredir bekliyor olmalı. */
-            if (g[i].bekleme_ms < BLOKE_ESIGI_MS) {
+             * TAMPON_ESIGI_MS süredir bekliyor olmalı. */
+            if (g[i].bekleme_ms < TAMPON_ESIGI_MS) {
                 return 0;
             }
             kume[boyut++] = i;
@@ -191,7 +199,23 @@ static int tampon_kilitlenmesi_bul(const Goruntu *g, int n, int *kume)
     return tampon_bekleyen ? boyut : 0;
 }
 
+static void tara_kilitsiz(double *son_rapor_ms);
+
 static void tara(double *son_rapor_ms)
+{
+    pthread_mutex_lock(&tarama_kilidi);
+    tara_kilitsiz(son_rapor_ms);
+    pthread_mutex_unlock(&tarama_kilidi);
+}
+
+static double son_rapor_zamani = 0;
+
+void dedektor_son_tarama(void)
+{
+    tara(&son_rapor_zamani);
+}
+
+static void tara_kilitsiz(double *son_rapor_ms)
 {
     Goruntu g[MAKS_THREAD];
     int sonraki[MAKS_THREAD];
@@ -374,7 +398,6 @@ static void tara(double *son_rapor_ms)
 void *dedektor_calis(void *arg)
 {
     (void)arg;                              /* Kullanılmıyor */
-    double son_rapor_ms = 0;
 
     log_yaz("[DEDEKTÖR] Kilitlenme dedektörü başladı (her %d ms'de tarar)",
             TARAMA_ARALIGI_MS);
@@ -383,7 +406,7 @@ void *dedektor_calis(void *arg)
         if (kapaniyor_mu()) {
             break;
         }
-        tara(&son_rapor_ms);
+        tara(&son_rapor_zamani);
     }
     log_yaz("[DEDEKTÖR] Durdu (toplam %d kilitlenme tespit edildi)", kilitlenme_sayisi);
     return NULL;

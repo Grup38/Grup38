@@ -15,6 +15,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
+#include <stdlib.h>
+#include <errno.h>
 #include "config.h"
 
 #define SATIR_UZUNLUGU 256
@@ -109,26 +111,29 @@ static ThreadAyar *thread_bul_veya_ekle(Yapilandirma *cfg, const char *ad)
  * Her biri başarılıysa 0, hatalıysa -1 döndürür.
  * --------------------------------------------------------------- */
 
-/* "A[22]" biçimindeki tampon satırı */
-static int tampon_satiri(Yapilandirma *cfg, const char *satir, int satir_no)
-{
-    char ad[MAKS_AD];
-    int  kapasite;
-    int  okunan = -1;     /* %n: sscanf'in o ana kadar kaç karakter okuduğu */
+static int tam_sayi_oku(const char *metin, long en_kucuk, long en_buyuk, int *deger);
 
-    /* %15[^[] : '[' karakterine kadar en fazla 15 karakter oku (ad).
-     * Sondaki %n sayesinde ']' karakterinden SONRA başka bir şey kalmadığını
-     * kontrol edebiliyoruz (örn. "A[3]xyz" reddedilir). */
-    if (sscanf(satir, "%15[^[][%d]%n", ad, &kapasite, &okunan) != 2 ||
-        okunan < 0 || satir[okunan] != '\0') {
+/* "A[22]" biçimindeki tampon satırı */
+static int tampon_satiri(Yapilandirma *cfg, char *satir, int satir_no)
+{
+    /* Satırı '[' ve ']' karakterlerinden elle bölüyoruz: "A[22]" -> "A" ve "22".
+     * ']' karakterinden SONRA başka bir şey kalmamalı (örn. "A[3]xyz" reddedilir). */
+    char *ac = strchr(satir, '[');
+    char *kapa = strchr(satir, ']');
+    if (kapa == NULL || kapa < ac || kirp(kapa + 1)[0] != '\0') {
         fprintf(stderr, "Config hatası (satır %d): tampon satırı 'A[22]' biçiminde olmalı: %s\n",
                 satir_no, satir);
         return -1;
     }
-    char *temiz_ad = kirp(ad);
-    if (!ad_gecerli_mi(temiz_ad) || kapasite <= 0) {
-        fprintf(stderr, "Config hatası (satır %d): geçersiz tampon adı veya kapasite: %s\n",
-                satir_no, satir);
+    *ac = '\0';
+    *kapa = '\0';
+    char *temiz_ad = kirp(satir);
+    int kapasite;
+
+    if (!ad_gecerli_mi(temiz_ad) ||
+        tam_sayi_oku(ac + 1, 1, MAKS_KAPASITE, &kapasite) != 0) {
+        fprintf(stderr, "Config hatası (satır %d): geçersiz tampon adı veya kapasite "
+                        "(kapasite 1-%d arasında olmalı)\n", satir_no, MAKS_KAPASITE);
         return -1;
     }
     if (tampon_bul(cfg, temiz_ad) >= 0) {
@@ -148,22 +153,28 @@ static int tampon_satiri(Yapilandirma *cfg, const char *satir, int satir_no)
 }
 
 /*
- * "anahtar:sayı" biçimindeki bir satırdan sayıyı okur (örn. "t:20").
- * Sayıdan sonra başka karakter varsa (örn. "t:1abc") hata verir.
+ * Metindeki tam sayıyı okur ve [en_kucuk, en_buyuk] aralığında olup olmadığını
+ * kontrol eder (örn. "t:20" satırındaki "20").
+ * strtol kullanılır: çok büyük sayılarda taşmayı (ERANGE) bildirir, sscanf ise
+ * bildirmez. Sayıdan sonra boşluk dışında karakter varsa (örn. "1abc") hata verir.
  * Başarılıysa 0, hatalıysa -1 döndürür.
  */
-static int tam_sayi_oku(const char *metin, int *deger)
+static int tam_sayi_oku(const char *metin, long en_kucuk, long en_buyuk, int *deger)
 {
-    int okunan = -1;
-    if (sscanf(metin, "%d%n", deger, &okunan) != 1 || okunan < 0) {
-        return -1;
+    char *son;
+    errno = 0;
+    long sayi = strtol(metin, &son, 10);
+
+    if (son == metin || errno == ERANGE) {
+        return -1;                          /* Sayı yok ya da sayı çok büyük */
     }
-    /* Sayıdan sonra yalnızca boşluk kalabilir */
-    for (const char *p = metin + okunan; *p != '\0'; p++) {
-        if (!isspace((unsigned char)*p)) {
-            return -1;
-        }
+    while (isspace((unsigned char)*son)) {
+        son++;
     }
+    if (*son != '\0' || sayi < en_kucuk || sayi > en_buyuk) {
+        return -1;                          /* Fazladan karakter ya da aralık dışı */
+    }
+    *deger = (int)sayi;
     return 0;
 }
 
@@ -267,9 +278,9 @@ static int zamanlama_satiri(Yapilandirma *cfg, char *satir, int satir_no)
     char *ad = kirp(satir);
     int aralik;
 
-    if (!ad_gecerli_mi(ad) || tam_sayi_oku(iki_nokta + 1, &aralik) != 0 || aralik <= 0) {
+    if (!ad_gecerli_mi(ad) || tam_sayi_oku(iki_nokta + 1, 1, MAKS_ARALIK_MS, &aralik) != 0) {
         fprintf(stderr, "Config hatası (satır %d): zamanlama satırı 'P1:2' biçiminde, "
-                        "pozitif tam sayı olmalı\n", satir_no);
+                        "1-%d ms arasında tam sayı olmalı\n", satir_no, MAKS_ARALIK_MS);
         return -1;
     }
     ThreadAyar *th = thread_bul_veya_ekle(cfg, ad);
@@ -311,6 +322,35 @@ static int dogrula(const Yapilandirma *cfg)
             hata = 1;
         }
     }
+    /* En az bir üretici ve bir tüketici olmalı */
+    int uretici = 0, tuketici = 0;
+    for (int i = 0; i < cfg->thread_sayisi; i++) {
+        if (cfg->threadler[i].tur == THREAD_URETICI) {
+            uretici++;
+        } else if (cfg->threadler[i].tur == THREAD_TUKETICI) {
+            tuketici++;
+        }
+    }
+    if (uretici == 0 || tuketici == 0) {
+        fprintf(stderr, "Config hatası: en az bir üretici ve bir tüketici olmalı "
+                        "(üretici: %d, tüketici: %d)\n", uretici, tuketici);
+        hata = 1;
+    }
+
+    /* Okunan her tampona yazan en az bir thread olmalı; yoksa o tampondan
+     * okuyanlar hiç veri alamaz (eksik yapılandırma, kilitlenme değil). */
+    for (int b = 0; b < cfg->tampon_sayisi; b++) {
+        int okuyan = 0, yazan = 0;
+        for (int i = 0; i < cfg->thread_sayisi; i++) {
+            okuyan += (cfg->threadler[i].girdi_tampon == b);
+            yazan  += (cfg->threadler[i].cikti_tampon == b);
+        }
+        if (okuyan > 0 && yazan == 0) {
+            fprintf(stderr, "Config hatası: '%s' tamponundan okuyan var ama yazan yok\n",
+                    cfg->tamponlar[b].ad);
+            hata = 1;
+        }
+    }
     return hata ? -1 : 0;
 }
 
@@ -349,17 +389,15 @@ int config_oku(const char *dosya_yolu, Yapilandirma *cfg)
             sonuc = baglanti_satiri(cfg, satir, satir_no);
         } else if (strncmp(satir, "deadlock:", 9) == 0) {
             /* Kilitlenme deneyi modu: deadlock:1 açık, deadlock:0 kapalı */
-            if (tam_sayi_oku(satir + 9, &cfg->kilitlenme_modu) != 0 ||
-                (cfg->kilitlenme_modu != 0 && cfg->kilitlenme_modu != 1)) {
+            if (tam_sayi_oku(satir + 9, 0, 1, &cfg->kilitlenme_modu) != 0) {
                 fprintf(stderr, "Config hatası (satır %d): 'deadlock:1' veya 'deadlock:0' olmalı\n",
                         satir_no);
                 sonuc = -1;
             }
         } else if (satir[0] == 't' && satir[1] == ':') {
-            if (tam_sayi_oku(satir + 2, &cfg->calisma_suresi_sn) != 0 ||
-                cfg->calisma_suresi_sn <= 0) {
-                fprintf(stderr, "Config hatası (satır %d): 't:20' biçiminde pozitif tam sayı olmalı\n",
-                        satir_no);
+            if (tam_sayi_oku(satir + 2, 1, MAKS_SURE_SN, &cfg->calisma_suresi_sn) != 0) {
+                fprintf(stderr, "Config hatası (satır %d): 't:20' biçiminde, 1-%d sn arasında "
+                                "tam sayı olmalı\n", satir_no, MAKS_SURE_SN);
                 sonuc = -1;
             }
         } else if (strchr(satir, ':') != NULL) {
