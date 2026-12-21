@@ -1,10 +1,3 @@
-/*
- * metrik.c - Performans ölçümlerinin hesaplanması ve raporlanması
- * Grup 38 - İşletim Sistemleri Dönem Projesi
- *
- * Bu fonksiyon thread'ler bittikten sonra çağrıldığı için ortak verilere
- * kilitsiz erişmek güvenlidir (artık kimse onları değiştirmiyor).
- */
 #include <stdio.h>
 #include "metrik.h"
 #include "kilit.h"
@@ -15,10 +8,6 @@ void performans_raporu_yazdir(const Yapilandirma *cfg, const Tampon *tamponlar,
 {
     double sure_sn = sure_ms / 1000.0;
 
-    /* ---- Üretim ve tüketim toplamları ---- */
-    /* tuketilen: TÜM tüketim işlemleri (aktaran tüketicilerin işlemleri dahil;
-     *            bir öğe zincirde birden fazla kez tüketilebilir)
-     * nihai    : sistemden ÇIKAN öğeler (çıktı tamponu olmayan tüketiciler) */
     long uretilen = 0, tuketilen = 0, nihai = 0;
     for (int i = 0; i < cfg->thread_sayisi; i++) {
         if (isciler[i].ayar->tur == THREAD_URETICI) {
@@ -41,7 +30,6 @@ void performans_raporu_yazdir(const Yapilandirma *cfg, const Tampon *tamponlar,
     printf("Nihai verim                : %.1f öğe/sn (sistemden çıkan öğe)\n", nihai / sure_sn);
     printf("Üretim hızı                : %.1f öğe/sn\n", uretilen / sure_sn);
 
-    /* ---- Tampon bazında öğe bekleme süreleri ---- */
     printf("\nÖğelerin tamponda bekleme süreleri:\n");
     long toplam_cikarilan = 0;
     double toplam_bekleme = 0;
@@ -58,7 +46,6 @@ void performans_raporu_yazdir(const Yapilandirma *cfg, const Tampon *tamponlar,
     printf("ORTALAMA BEKLEME SÜRESİ    : %.2f ms (tüm tamponlar)\n",
            toplam_cikarilan > 0 ? toplam_bekleme / toplam_cikarilan : 0.0);
 
-    /* ---- İş parçacığı bloke olma süreleri ---- */
     printf("\nİş parçacığı bloke olma süreleri (kilit veya dolu/boş tampon beklerken):\n");
     double bloke_toplam = 0;
     for (int i = 0; i < cfg->thread_sayisi; i++) {
@@ -66,7 +53,6 @@ void performans_raporu_yazdir(const Yapilandirma *cfg, const Tampon *tamponlar,
         bloke_toplam += bloke;
         printf("  %-4s %s işlem: %6ld  bloke: %9.1f ms (%%%5.1f)",
                isciler[i].ayar->ad,
-               /* UTF-8 harfler hizayı bozmasın diye sabit uzunluklu metin */
                isciler[i].ayar->tur == THREAD_URETICI ? "üretici " : "tüketici",
                isciler[i].islem_sayisi, bloke, 100.0 * bloke / sure_ms);
         if (isciler[i].kurban_sayisi > 0) {
@@ -78,7 +64,6 @@ void performans_raporu_yazdir(const Yapilandirma *cfg, const Tampon *tamponlar,
            bloke_toplam / cfg->thread_sayisi,
            100.0 * (bloke_toplam / cfg->thread_sayisi) / sure_ms);
 
-    /* ---- Kilit istatistikleri ---- */
     printf("\nKilit istatistikleri:\n");
     for (int i = 0; i < cfg->tampon_sayisi; i++) {
         const IzlenenKilit *k = &tamponlar[i].kilit;
@@ -87,7 +72,6 @@ void performans_raporu_yazdir(const Yapilandirma *cfg, const Tampon *tamponlar,
                k->alinma_sayisi > 0 ? 100.0 * k->cekisme_sayisi / k->alinma_sayisi : 0.0);
     }
 
-    /* ---- Kilitlenme sıklığı ve CPU ---- */
     int kilitlenme = tespit_edilen_kilitlenme_sayisi();
     printf("\nKİLİTLENME SAYISI          : %d\n", kilitlenme);
     printf("KİLİTLENME SIKLIĞI         : %.1f / dakika\n", kilitlenme / (sure_sn / 60.0));
