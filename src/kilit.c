@@ -1,11 +1,3 @@
-/*
- * kilit.c - İzlenen kilit (mutex) ve thread kayıt sistemi
- * Grup 38 - İşletim Sistemleri Dönem Projesi
- *
- * Kilit sırası kuralı (bu modülün kendisinin kilitlenmemesi için):
- *   izleme_kilidi her zaman KISA süre tutulur ve o sırada başka hiçbir
- *   kilit alınmaz. Böylece izleme_kilidi bir döngünün parçası olamaz.
- */
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
@@ -13,15 +5,14 @@
 #include "kilit.h"
 #include "utils.h"
 
-/* Kilit beklerken kaç ms'de bir "kapanış / kurban" kontrolü yapılacağı */
 #define KONTROL_ARALIGI_MS 50
 
+// izleme_kilidi tutulurken baska hicbir kilit alinmaz
 pthread_mutex_t izleme_kilidi = PTHREAD_MUTEX_INITIALIZER;
-ThreadKaydi     thread_kayitlari[MAKS_THREAD];
-int             kayitli_thread_sayisi = 0;
-IzlenenKilit   *kilit_listesi[MAKS_TAMPON];
-int             kayitli_kilit_sayisi = 0;
-
+ThreadKaydi thread_kayitlari[MAKS_THREAD];
+int kayitli_thread_sayisi = 0;
+IzlenenKilit *kilit_listesi[MAKS_TAMPON];
+int kayitli_kilit_sayisi = 0;
 
 void izleme_baslat(const Yapilandirma *cfg)
 {
@@ -45,7 +36,7 @@ const char *thread_adi(int id)
 
 void kapanisi_baslat(void)
 {
-    kapanis_bildir();               /* utils: bayrağı kur, uyuyanları uyandır */
+    kapanis_bildir();
 }
 
 int kapaniyor_mu(void)
@@ -70,7 +61,6 @@ void kilit_olustur(IzlenenKilit *k, const char *ad)
     k->alinma_sayisi = 0;
     k->cekisme_sayisi = 0;
 
-    /* Dedektör tüm kilitleri görebilsin diye listeye ekle */
     pthread_mutex_lock(&izleme_kilidi);
     if (kayitli_kilit_sayisi < MAKS_TAMPON) {
         kilit_listesi[kayitli_kilit_sayisi++] = k;
@@ -83,7 +73,6 @@ void kilit_yok_et(IzlenenKilit *k)
     pthread_mutex_destroy(&k->mutex);
 }
 
-/* Kilit alındıktan sonra kayıt tablosunu günceller (izleme_kilidi tutulmadan çağrılır). */
 static void alindi_olarak_kaydet(IzlenenKilit *k, int id, double bekleme_basi, int bekledi)
 {
     pthread_mutex_lock(&izleme_kilidi);
@@ -103,13 +92,11 @@ static void alindi_olarak_kaydet(IzlenenKilit *k, int id, double bekleme_basi, i
 
 int kilit_al(IzlenenKilit *k, int id)
 {
-    /* 1) Önce beklemeden almayı dene (trylock). Kilit boştaysa hemen alınır. */
     if (pthread_mutex_trylock(&k->mutex) == 0) {
         alindi_olarak_kaydet(k, id, 0, 0);
         return 0;
     }
 
-    /* 2) Kilit başkasında: bu bir ÇEKİŞME. Beklediğimizi tabloya yaz. */
     double basla = gecen_ms();
     int sahip;
     pthread_mutex_lock(&izleme_kilidi);
@@ -127,11 +114,9 @@ int kilit_al(IzlenenKilit *k, int id)
                 thread_adi(id), k->ad, sahip >= 0 ? thread_adi(sahip) : "-");
     }
 
-    /* 3) Kısa aralıklarla beklemeye çalış. Her aralığın sonunda program
-     *    kapanıyor mu veya kurban seçildik mi diye bak. */
     while (1) {
         struct timespec son_an;
-        clock_gettime(CLOCK_REALTIME, &son_an);      /* timedlock gerçek saati ister */
+        clock_gettime(CLOCK_REALTIME, &son_an);
         son_an.tv_nsec += KONTROL_ARALIGI_MS * 1000000L;
         if (son_an.tv_nsec >= 1000000000L) {
             son_an.tv_sec++;
@@ -140,13 +125,12 @@ int kilit_al(IzlenenKilit *k, int id)
 
         int sonuc = pthread_mutex_timedlock(&k->mutex, &son_an);
         if (sonuc == 0) {
-            break;                                   /* Kilit alındı */
+            break;
         }
         if (sonuc != ETIMEDOUT || id < 0) {
-            continue;                                /* Ana thread vazgeçmez */
+            continue;
         }
 
-        /* Süre doldu, kilit hâlâ alınamadı: vazgeçmeli miyiz? */
         pthread_mutex_lock(&izleme_kilidi);
         int kurban = thread_kayitlari[id].kurban;
         if (kurban || kapaniyor_mu()) {
@@ -155,7 +139,7 @@ int kilit_al(IzlenenKilit *k, int id)
             thread_kayitlari[id].bekledigi_kilit = NULL;
             thread_kayitlari[id].toplam_bloke_ms += gecen_ms() - basla;
             pthread_mutex_unlock(&izleme_kilidi);
-            return kurban ? -2 : -1;                 /* Kilit ALINMADAN dön */
+            return kurban ? -2 : -1;
         }
         pthread_mutex_unlock(&izleme_kilidi);
     }
@@ -182,7 +166,6 @@ void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id,
 {
     double basla = gecen_ms();
 
-    /* pthread_cond_wait kilidi bırakacak: tabloda da kilidi boş göster */
     pthread_mutex_lock(&izleme_kilidi);
     k->sahip = -1;
     if (id >= 0) {
@@ -199,7 +182,7 @@ void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id,
         log_yaz("%s bekliyor: %s (%s kilidini bıraktı)", thread_adi(id), neden, k->ad);
     }
 
-    pthread_cond_wait(kosul, &k->mutex);    /* Uyu; uyanınca kilit yine bizde */
+    pthread_cond_wait(kosul, &k->mutex);
 
     pthread_mutex_lock(&izleme_kilidi);
     k->sahip = id;
