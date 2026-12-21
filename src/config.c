@@ -1,17 +1,3 @@
-/*
- * config.c - Yapılandırma (config) dosyası ayrıştırıcısı
- * Grup 38 - İşletim Sistemleri Dönem Projesi
- *
- * Desteklenen satır biçimleri (// sonrası yorum kabul edilir):
- *   A[22]      -> A adında, 22 kapasiteli tampon
- *   t:20       -> program 20 saniye çalışır
- *   P1>A       -> P1 üreticisi A tamponuna yazar
- *   A>C1       -> C1 tüketicisi A tamponundan okur
- *   B>C3>A     -> C3, B'den okur, işleyip A'ya yazar
- *   P1:2       -> P1 her 2 ms'de bir çalışır
- *   deadlock:1 -> kilitlenme deneyi modu (aktaran tüketiciler, örn. A>C1>B,
- *                 iki tamponun kilidini aynı anda / iç içe alır)
- */
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -21,16 +7,11 @@
 
 #define SATIR_UZUNLUGU 256
 
-/* ---------------------------------------------------------------
- * Yardımcı fonksiyonlar (sadece bu dosyada kullanılır -> static)
- * --------------------------------------------------------------- */
-
-/* Satırdaki "//" veya "#" ile başlayan yorumu siler. */
 static void yorumu_sil(char *satir)
 {
     char *yorum = strstr(satir, "//");
     if (yorum != NULL) {
-        *yorum = '\0';          /* Yorumun başladığı yerde metni bitir */
+        *yorum = '\0';
     }
     yorum = strchr(satir, '#');
     if (yorum != NULL) {
@@ -38,25 +19,19 @@ static void yorumu_sil(char *satir)
     }
 }
 
-/*
- * Metnin başındaki ve sonundaki boşlukları (boşluk, tab, \r, \n) siler.
- * Windows'ta yazılmış dosyalardaki '\r' karakteri de böylece temizlenir.
- * Kırpılmış metnin başlangıç adresini döndürür.
- */
 static char *kirp(char *metin)
 {
     while (isspace((unsigned char)*metin)) {
-        metin++;                              /* Baştaki boşlukları atla */
+        metin++;
     }
     char *son = metin + strlen(metin);
     while (son > metin && isspace((unsigned char)son[-1])) {
-        son--;                                /* Sondaki boşlukları geri sar */
+        son--;
     }
     *son = '\0';
     return metin;
 }
 
-/* Bir adın geçerli olup olmadığını kontrol eder (harf, rakam, _). */
 static int ad_gecerli_mi(const char *ad)
 {
     size_t uzunluk = strlen(ad);
@@ -81,11 +56,6 @@ int tampon_bul(const Yapilandirma *cfg, const char *ad)
     return -1;
 }
 
-/*
- * Adı verilen thread'i bulur; yoksa listeye yeni bir thread ekler.
- * Böylece "P1:2" satırı "P1>A" satırından önce gelse bile sorun olmaz.
- * Yer kalmadıysa NULL döndürür.
- */
 static ThreadAyar *thread_bul_veya_ekle(Yapilandirma *cfg, const char *ad)
 {
     for (int i = 0; i < cfg->thread_sayisi; i++) {
@@ -102,22 +72,31 @@ static ThreadAyar *thread_bul_veya_ekle(Yapilandirma *cfg, const char *ad)
     yeni->tur = THREAD_BELIRSIZ;
     yeni->girdi_tampon = -1;
     yeni->cikti_tampon = -1;
-    yeni->aralik_ms = 0;            /* 0 = henüz zamanlama satırı okunmadı */
+    yeni->aralik_ms = 0;
     return yeni;
 }
 
-/* ---------------------------------------------------------------
- * Satır türlerine göre ayrıştırıcılar
- * Her biri başarılıysa 0, hatalıysa -1 döndürür.
- * --------------------------------------------------------------- */
+static int tam_sayi_oku(const char *metin, long en_kucuk, long en_buyuk, int *deger)
+{
+    char *son;
+    errno = 0;
+    long sayi = strtol(metin, &son, 10);
 
-static int tam_sayi_oku(const char *metin, long en_kucuk, long en_buyuk, int *deger);
+    if (son == metin || errno == ERANGE) {
+        return -1;
+    }
+    while (isspace((unsigned char)*son)) {
+        son++;
+    }
+    if (*son != '\0' || sayi < en_kucuk || sayi > en_buyuk) {
+        return -1;
+    }
+    *deger = (int)sayi;
+    return 0;
+}
 
-/* "A[22]" biçimindeki tampon satırı */
 static int tampon_satiri(Yapilandirma *cfg, char *satir, int satir_no)
 {
-    /* Satırı '[' ve ']' karakterlerinden elle bölüyoruz: "A[22]" -> "A" ve "22".
-     * ']' karakterinden SONRA başka bir şey kalmamalı (örn. "A[3]xyz" reddedilir). */
     char *ac = strchr(satir, '[');
     char *kapa = strchr(satir, ']');
     if (kapa == NULL || kapa < ac || kirp(kapa + 1)[0] != '\0') {
@@ -152,46 +131,17 @@ static int tampon_satiri(Yapilandirma *cfg, char *satir, int satir_no)
     return 0;
 }
 
-/*
- * Metindeki tam sayıyı okur ve [en_kucuk, en_buyuk] aralığında olup olmadığını
- * kontrol eder (örn. "t:20" satırındaki "20").
- * strtol kullanılır: çok büyük sayılarda taşmayı (ERANGE) bildirir, sscanf ise
- * bildirmez. Sayıdan sonra boşluk dışında karakter varsa (örn. "1abc") hata verir.
- * Başarılıysa 0, hatalıysa -1 döndürür.
- */
-static int tam_sayi_oku(const char *metin, long en_kucuk, long en_buyuk, int *deger)
-{
-    char *son;
-    errno = 0;
-    long sayi = strtol(metin, &son, 10);
-
-    if (son == metin || errno == ERANGE) {
-        return -1;                          /* Sayı yok ya da sayı çok büyük */
-    }
-    while (isspace((unsigned char)*son)) {
-        son++;
-    }
-    if (*son != '\0' || sayi < en_kucuk || sayi > en_buyuk) {
-        return -1;                          /* Fazladan karakter ya da aralık dışı */
-    }
-    *deger = (int)sayi;
-    return 0;
-}
-
-/* "P1>A", "A>C1" veya "B>C3>A" biçimindeki bağlantı satırı */
 static int baglanti_satiri(Yapilandirma *cfg, char *satir, int satir_no)
 {
     char *parca[3];
-    int   parca_sayisi = 0;
+    int parca_sayisi = 0;
 
-    /* Metni '>' karakterlerinden elle bölüyoruz: "B>C3>A" -> "B","C3","A".
-     * (strtok kullanmıyoruz, çünkü strtok "P1>>A" gibi boş parçaları sessizce
-     * atlar ve hatalı satırı kabul ederdi.) */
+    // strtok bos parcalari atladigi icin '>' uzerinden elle boluyoruz
     char *bas = satir;
     while (1) {
         char *ok = strchr(bas, '>');
         if (ok != NULL) {
-            *ok = '\0';                         /* Parçayı burada bitir */
+            *ok = '\0';
         }
         if (parca_sayisi == 3) {
             fprintf(stderr, "Config hatası (satır %d): bir satırda en fazla iki '>' olabilir\n",
@@ -220,26 +170,23 @@ static int baglanti_satiri(Yapilandirma *cfg, char *satir, int satir_no)
     ThreadTuru tur;
 
     if (parca_sayisi == 3) {
-        /* B>C3>A : tüketici B'den okur, A'ya yazar */
-        girdi      = tampon_bul(cfg, parca[0]);
+        girdi = tampon_bul(cfg, parca[0]);
         thread_adi = parca[1];
-        cikti      = tampon_bul(cfg, parca[2]);
-        tur        = THREAD_TUKETICI;
+        cikti = tampon_bul(cfg, parca[2]);
+        tur = THREAD_TUKETICI;
         if (girdi < 0 || cikti < 0) {
             fprintf(stderr, "Config hatası (satır %d): '%s' veya '%s' tamponu tanımlı değil\n",
                     satir_no, parca[0], parca[2]);
             return -1;
         }
     } else if (tampon_bul(cfg, parca[0]) >= 0) {
-        /* Sol taraf bir tampon ise: A>C1 -> tüketici */
-        girdi      = tampon_bul(cfg, parca[0]);
+        girdi = tampon_bul(cfg, parca[0]);
         thread_adi = parca[1];
-        tur        = THREAD_TUKETICI;
+        tur = THREAD_TUKETICI;
     } else {
-        /* Aksi halde: P1>A -> üretici */
         thread_adi = parca[0];
-        cikti      = tampon_bul(cfg, parca[1]);
-        tur        = THREAD_URETICI;
+        cikti = tampon_bul(cfg, parca[1]);
+        tur = THREAD_URETICI;
         if (cikti < 0) {
             fprintf(stderr, "Config hatası (satır %d): '%s' tamponu tanımlı değil "
                             "(tamponlar bağlantılardan önce yazılmalı)\n",
@@ -264,17 +211,16 @@ static int baglanti_satiri(Yapilandirma *cfg, char *satir, int satir_no)
                 satir_no, thread_adi);
         return -1;
     }
-    th->tur          = tur;
+    th->tur = tur;
     th->girdi_tampon = girdi;
     th->cikti_tampon = cikti;
     return 0;
 }
 
-/* "P1:2" biçimindeki zamanlama satırı */
 static int zamanlama_satiri(Yapilandirma *cfg, char *satir, int satir_no)
 {
     char *iki_nokta = strchr(satir, ':');
-    *iki_nokta = '\0';                          /* "P1" ve "2" olarak ikiye böl */
+    *iki_nokta = '\0';
     char *ad = kirp(satir);
     int aralik;
 
@@ -293,9 +239,6 @@ static int zamanlama_satiri(Yapilandirma *cfg, char *satir, int satir_no)
     return 0;
 }
 
-/* ---------------------------------------------------------------
- * Dosya okunduktan sonra bütünlük kontrolü
- * --------------------------------------------------------------- */
 static int dogrula(const Yapilandirma *cfg)
 {
     int hata = 0;
@@ -322,7 +265,7 @@ static int dogrula(const Yapilandirma *cfg)
             hata = 1;
         }
     }
-    /* En az bir üretici ve bir tüketici olmalı */
+
     int uretici = 0, tuketici = 0;
     for (int i = 0; i < cfg->thread_sayisi; i++) {
         if (cfg->threadler[i].tur == THREAD_URETICI) {
@@ -337,13 +280,12 @@ static int dogrula(const Yapilandirma *cfg)
         hata = 1;
     }
 
-    /* Okunan her tampona yazan en az bir thread olmalı; yoksa o tampondan
-     * okuyanlar hiç veri alamaz (eksik yapılandırma, kilitlenme değil). */
+    // okunan her tampona yazan en az bir thread olmali
     for (int b = 0; b < cfg->tampon_sayisi; b++) {
         int okuyan = 0, yazan = 0;
         for (int i = 0; i < cfg->thread_sayisi; i++) {
             okuyan += (cfg->threadler[i].girdi_tampon == b);
-            yazan  += (cfg->threadler[i].cikti_tampon == b);
+            yazan += (cfg->threadler[i].cikti_tampon == b);
         }
         if (okuyan > 0 && yazan == 0) {
             fprintf(stderr, "Config hatası: '%s' tamponundan okuyan var ama yazan yok\n",
@@ -354,33 +296,28 @@ static int dogrula(const Yapilandirma *cfg)
     return hata ? -1 : 0;
 }
 
-/* ---------------------------------------------------------------
- * Dışarıya açık fonksiyonlar
- * --------------------------------------------------------------- */
-
 int config_oku(const char *dosya_yolu, Yapilandirma *cfg)
 {
     FILE *dosya = fopen(dosya_yolu, "r");
     if (dosya == NULL) {
-        perror(dosya_yolu);      /* Örn. "config/x.cfg: No such file or directory" */
+        perror(dosya_yolu);
         return -1;
     }
 
-    memset(cfg, 0, sizeof(*cfg));   /* Tüm alanları sıfırla */
-    cfg->calisma_suresi_sn = -1;    /* -1 = t satırı henüz okunmadı */
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->calisma_suresi_sn = -1;
 
     char satir_tamponu[SATIR_UZUNLUGU];
-    int  satir_no = 0;
-    int  sonuc = 0;
+    int satir_no = 0;
+    int sonuc = 0;
 
-    /* fgets: dosyadan bir satır okur; dosya bitince NULL döner */
     while (sonuc == 0 && fgets(satir_tamponu, sizeof(satir_tamponu), dosya) != NULL) {
         satir_no++;
         yorumu_sil(satir_tamponu);
         char *satir = kirp(satir_tamponu);
 
         if (satir[0] == '\0') {
-            continue;                                  /* Boş satır: atla */
+            continue;
         }
 
         if (strchr(satir, '[') != NULL) {
@@ -388,7 +325,6 @@ int config_oku(const char *dosya_yolu, Yapilandirma *cfg)
         } else if (strchr(satir, '>') != NULL) {
             sonuc = baglanti_satiri(cfg, satir, satir_no);
         } else if (strncmp(satir, "deadlock:", 9) == 0) {
-            /* Kilitlenme deneyi modu: deadlock:1 açık, deadlock:0 kapalı */
             if (tam_sayi_oku(satir + 9, 0, 1, &cfg->kilitlenme_modu) != 0) {
                 fprintf(stderr, "Config hatası (satır %d): 'deadlock:1' veya 'deadlock:0' olmalı\n",
                         satir_no);
@@ -414,7 +350,6 @@ int config_oku(const char *dosya_yolu, Yapilandirma *cfg)
         return -1;
     }
 
-    /* t satırı yoksa ödevdeki deney süresi olan 60 sn varsayılır */
     if (cfg->calisma_suresi_sn < 0) {
         fprintf(stderr, "Uyarı: 't:' satırı yok, çalışma süresi 60 sn kabul edildi\n");
         cfg->calisma_suresi_sn = 60;
@@ -441,7 +376,6 @@ void config_yazdir(const Yapilandirma *cfg)
         const char *cikti = (th->cikti_tampon >= 0) ? cfg->tamponlar[th->cikti_tampon].ad : "-";
         printf("  %-4s %s  okur: %-3s yazar: %-3s her %d ms\n",
                th->ad,
-               /* UTF-8 harfler hizayı bozmasın diye sabit uzunluklu metin */
                th->tur == THREAD_URETICI ? "üretici " : "tüketici",
                girdi, cikti, th->aralik_ms);
     }
