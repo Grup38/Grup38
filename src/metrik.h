@@ -20,9 +20,12 @@
 
 /*
  * Program sonunda (tüm thread'ler bittikten sonra) çağrılır.
- * sure_ms: ölçülen çalışma süresi (t süresi dolduğu an), cpu_ms: kullanılan CPU süresi
+ * sure_ms  : t süresinin dolduğu an (verim bu süreye göre hesaplanır)
+ * toplam_ms: tüm thread'ler bittiği an (bloke ve CPU yüzdeleri buna göre)
+ * cpu_ms   : kullanılan CPU süresi
  */
 void performans_raporu_yazdir(const Yapilandirma *cfg, const Tampon *tamponlar,
-                              const IsciBilgi *isciler, double sure_ms, double cpu_ms);
+                              const IsciBilgi *isciler, double sure_ms,
+                              double toplam_ms, double cpu_ms);
 
 #endif /* METRIK_H */

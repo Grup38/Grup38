@@ -69,6 +69,7 @@ void kilit_olustur(IzlenenKilit *k, const char *ad)
     k->sahip = -1;
     k->alinma_sayisi = 0;
     k->cekisme_sayisi = 0;
+    k->vazgecme_sayisi = 0;
 
     /* Dedektör tüm kilitleri görebilsin diye listeye ekle */
     pthread_mutex_lock(&izleme_kilidi);
@@ -88,7 +89,18 @@ static void alindi_olarak_kaydet(IzlenenKilit *k, int id, double bekleme_basi, i
 {
     pthread_mutex_lock(&izleme_kilidi);
     k->sahip = id;
-    k->alinma_sayisi++;
+    if (id >= 0) {
+        /* İstatistiklere yalnızca üretici/tüketici thread'leri sayılır; ana
+         * thread'in kapanışta tamponu kapatmak için aldığı kilit sayılmaz. */
+        k->alinma_sayisi++;
+    }
+    if (id >= 0) {
+        /* Dedektör bu thread'i kurban seçmiş olabilir; ama thread, zaman aşımı
+         * kontrolüne gelmeden kilidi normal yoldan aldıysa kurbanlık artık
+         * geçersizdir. Bayrak açık kalırsa bir sonraki normal beklemede yanlış
+         * geri çekilmeye veya yeni bir kilitlenmenin sayılmamasına yol açar. */
+        thread_kayitlari[id].kurban = 0;
+    }
     if (id >= 0 && bekledi) {
         thread_kayitlari[id].durum = DURUM_CALISIYOR;
         thread_kayitlari[id].bekledigi_kilit = NULL;
@@ -113,7 +125,9 @@ int kilit_al(IzlenenKilit *k, int id)
     double basla = gecen_ms();
     int sahip;
     pthread_mutex_lock(&izleme_kilidi);
-    k->cekisme_sayisi++;
+    if (id >= 0) {
+        k->cekisme_sayisi++;            /* Ana thread'in beklemesi sayılmaz */
+    }
     sahip = k->sahip;
     if (id >= 0) {
         thread_kayitlari[id].durum = DURUM_KILIT_BEKLIYOR;
@@ -123,8 +137,13 @@ int kilit_al(IzlenenKilit *k, int id)
     pthread_mutex_unlock(&izleme_kilidi);
 
     if (id >= 0 && ayrintili_log()) {
-        log_yaz("%s, %s kilidini bekliyor (kilit şu an %s'de)",
-                thread_adi(id), k->ad, sahip >= 0 ? thread_adi(sahip) : "-");
+        if (sahip >= 0) {
+            log_yaz("%s, %s kilidini bekliyor (kilit şu an %s'de)",
+                    thread_adi(id), k->ad, thread_adi(sahip));
+        } else {
+            /* Sahip bilgisi henüz tabloya yazılmamış (kilit el değiştiriyor) */
+            log_yaz("%s, %s kilidini bekliyor", thread_adi(id), k->ad);
+        }
     }
 
     /* 3) Kısa aralıklarla beklemeye çalış. Her aralığın sonunda program
@@ -146,10 +165,15 @@ int kilit_al(IzlenenKilit *k, int id)
             continue;                                /* Ana thread vazgeçmez */
         }
 
-        /* Süre doldu, kilit hâlâ alınamadı: vazgeçmeli miyiz? */
+        /* Süre doldu, kilit hâlâ alınamadı: vazgeçmeli miyiz?
+         * Kapanış bilgisi izleme_kilidi ALINMADAN okunur; çünkü kapaniyor_mu()
+         * kendi içinde başka bir kilit (uyku kilidi) alır ve izleme_kilidi
+         * tutulurken başka kilit almama kuralını bozmamak gerekir. */
+        int kapanis_var = kapaniyor_mu();
         pthread_mutex_lock(&izleme_kilidi);
         int kurban = thread_kayitlari[id].kurban;
-        if (kurban || kapaniyor_mu()) {
+        if (kurban || kapanis_var) {
+            k->vazgecme_sayisi++;
             thread_kayitlari[id].kurban = 0;
             thread_kayitlari[id].durum = DURUM_CALISIYOR;
             thread_kayitlari[id].bekledigi_kilit = NULL;
@@ -166,20 +190,31 @@ int kilit_al(IzlenenKilit *k, int id)
 
 void kilit_birak(IzlenenKilit *k, int id)
 {
+    /* Log, kilit HÂLÂ elimizdeyken yazılır. Bırakıldıktan sonra yazılsaydı,
+     * kilidi hemen alan başka bir thread'in "aldı" satırı bizim "bıraktı"
+     * satırımızdan önce görünebilir ve logda iki thread aynı kilidi aynı
+     * anda tutuyormuş gibi bir görüntü oluşurdu. */
+    if (id >= 0 && ayrintili_log()) {
+        log_yaz("%s, %s kilidini bıraktı", thread_adi(id), k->ad);
+    }
+
     pthread_mutex_lock(&izleme_kilidi);
     k->sahip = -1;
     pthread_mutex_unlock(&izleme_kilidi);
 
     pthread_mutex_unlock(&k->mutex);
-
-    if (id >= 0 && ayrintili_log()) {
-        log_yaz("%s, %s kilidini bıraktı", thread_adi(id), k->ad);
-    }
 }
 
 void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id,
                  int yer_bekliyor, const char *neden)
 {
+    /* Log, kilit hâlâ elimizdeyken ve tabloda hâlâ bizim görünürken yazılır */
+    if (id >= 0 && ayrintili_log()) {
+        log_yaz("%s bekliyor: %s (%s kilidini bıraktı)", thread_adi(id), neden, k->ad);
+    }
+
+    /* Bekleme süresi log yazıldıktan SONRA başlatılır; böylece ekrana yazma
+     * süresi bloke süresine eklenmez. */
     double basla = gecen_ms();
 
     /* pthread_cond_wait kilidi bırakacak: tabloda da kilidi boş göster */
@@ -195,16 +230,13 @@ void kosul_bekle(pthread_cond_t *kosul, IzlenenKilit *k, int id,
     }
     pthread_mutex_unlock(&izleme_kilidi);
 
-    if (id >= 0 && ayrintili_log()) {
-        log_yaz("%s bekliyor: %s (%s kilidini bıraktı)", thread_adi(id), neden, k->ad);
-    }
-
     pthread_cond_wait(kosul, &k->mutex);    /* Uyu; uyanınca kilit yine bizde */
 
     pthread_mutex_lock(&izleme_kilidi);
     k->sahip = id;
     if (id >= 0) {
         thread_kayitlari[id].durum = DURUM_CALISIYOR;
+        thread_kayitlari[id].kosul_kilidi = NULL;
         thread_kayitlari[id].toplam_bloke_ms += gecen_ms() - basla;
     }
     pthread_mutex_unlock(&izleme_kilidi);

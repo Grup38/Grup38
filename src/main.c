@@ -16,6 +16,7 @@
  *   6) Performans raporunu yazdır ve kaynakları serbest bırak
  */
 #include <stdio.h>
+#include <string.h>
 #include <pthread.h>
 #include "config.h"
 #include "buffer.h"
@@ -31,13 +32,44 @@ static Tampon       tamponlar[MAKS_TAMPON];
 static IsciBilgi    isciler[MAKS_THREAD];
 static pthread_t    thread_idleri[MAKS_THREAD];
 
+/*
+ * Başlatma sırasında bir hata olursa çağrılır: o ana kadar başlatılmış
+ * thread'leri durdurur, bekler ve oluşturulmuş tamponları serbest bırakır.
+ */
+static void yarida_kapat(int tampon_sayisi, int thread_sayisi,
+                         const pthread_t *dedektor)
+{
+    kapanisi_baslat();
+    for (int i = 0; i < tampon_sayisi; i++) {
+        tampon_kapat(&tamponlar[i]);
+    }
+    for (int i = 0; i < thread_sayisi; i++) {
+        pthread_join(thread_idleri[i], NULL);
+    }
+    if (dedektor != NULL) {                 /* NULL: dedektör hiç başlatılmadı */
+        pthread_join(*dedektor, NULL);
+    }
+    for (int i = 0; i < tampon_sayisi; i++) {
+        tampon_yok_et(&tamponlar[i]);
+    }
+    zaman_bitir();
+}
+
 int main(int argc, char *argv[])
 {
     /* Komut satırı: [-q] <config_dosyasi> */
     const char *config_yolu = NULL;
     for (int i = 1; i < argc; i++) {
-        if (argv[i][0] == '-' && argv[i][1] == 'q' && argv[i][2] == '\0') {
+        if (strcmp(argv[i], "-q") == 0) {
             ayrintili_log_ayarla(0);        /* Sessiz mod */
+        } else if (argv[i][0] == '-') {
+            /* '-' ile başlayan ama tanınmayan seçenek: dosya adı sanılmasın */
+            fprintf(stderr, "Bilinmeyen seçenek: %s\n", argv[i]);
+            fprintf(stderr, "Kullanım: %s [-q] <config_dosyasi>\n", argv[0]);
+            return 1;
+        } else if (config_yolu != NULL) {
+            fprintf(stderr, "Yalnızca bir config dosyası verilebilir\n");
+            return 1;
         } else {
             config_yolu = argv[i];
         }
@@ -59,18 +91,14 @@ int main(int argc, char *argv[])
     izleme_baslat(&cfg);
     for (int i = 0; i < cfg.tampon_sayisi; i++) {
         if (tampon_baslat(&tamponlar[i], cfg.tamponlar[i].ad, cfg.tamponlar[i].kapasite) != 0) {
+            yarida_kapat(i, 0, NULL);       /* Önceki tamponları serbest bırak */
             return 1;
         }
     }
 
-    /* 3a) Kilitlenme dedektörünü başlat */
-    pthread_t dedektor;
-    if (pthread_create(&dedektor, NULL, dedektor_calis, NULL) != 0) {
-        fprintf(stderr, "Dedektör thread'i oluşturulamadı\n");
-        return 1;
-    }
-
-    /* 3b) Üretici ve tüketici thread'lerini başlat */
+    /* 3a) Her thread'in görev bilgisini hazırla ve rolünü kayda geçir.
+     *     Dedektör, rolleri (hangi tampondan okuyup hangisine yazdığı) eksiksiz
+     *     görebilsin diye bu adım dedektör başlatılmadan ÖNCE yapılır. */
     for (int i = 0; i < cfg.thread_sayisi; i++) {
         const ThreadAyar *ayar = &cfg.threadler[i];
         IsciBilgi *bilgi = &isciler[i];
@@ -83,28 +111,39 @@ int main(int argc, char *argv[])
         bilgi->cikti = (ayar->cikti_tampon >= 0) ? &tamponlar[ayar->cikti_tampon] : NULL;
         bilgi->islem_sayisi  = 0;
         bilgi->kurban_sayisi = 0;
+        bilgi->yolda_kalan   = 0;
 
-        /* Dedektör için: bu thread hangi tampondan okuyor, hangisine yazıyor */
         izleme_rol_ayarla(i,
                           bilgi->girdi ? &bilgi->girdi->kilit : NULL,
                           bilgi->cikti ? &bilgi->cikti->kilit : NULL);
+    }
 
+    /* 3b) Kilitlenme dedektörünü başlat */
+    pthread_t dedektor;
+    if (pthread_create(&dedektor, NULL, dedektor_calis, NULL) != 0) {
+        fprintf(stderr, "Dedektör thread'i oluşturulamadı\n");
+        yarida_kapat(cfg.tampon_sayisi, 0, NULL);
+        return 1;
+    }
+
+    /* 3c) Üretici ve tüketici thread'lerini başlat */
+    for (int i = 0; i < cfg.thread_sayisi; i++) {
         /* Türüne göre hangi fonksiyonu çalıştıracağını seç */
         void *(*fonksiyon)(void *) =
-            (ayar->tur == THREAD_URETICI) ? uretici_calis : tuketici_calis;
+            (cfg.threadler[i].tur == THREAD_URETICI) ? uretici_calis : tuketici_calis;
 
-        if (pthread_create(&thread_idleri[i], NULL, fonksiyon, bilgi) != 0) {
-            fprintf(stderr, "%s thread'i oluşturulamadı\n", ayar->ad);
+        if (pthread_create(&thread_idleri[i], NULL, fonksiyon, &isciler[i]) != 0) {
+            fprintf(stderr, "%s thread'i oluşturulamadı\n", cfg.threadler[i].ad);
+            yarida_kapat(cfg.tampon_sayisi, i, &dedektor);  /* Başlayanları durdur */
             return 1;
         }
     }
 
     /* 4) Config'teki süre kadar bekle (ana thread uyur, işçiler çalışır) */
     ms_uyu(cfg.calisma_suresi_sn * 1000);
-    double sure_ms = gecen_ms();            /* Ölçüm süresi: t dolduğu an */
+    double sure_ms = gecen_ms();            /* Verim ölçümü için: t dolduğu an */
+    dedektor_son_tarama();                  /* Son anlardaki tampon kilitlenmesini yakala */
     log_yaz("=== Süre doldu (%d sn), program durduruluyor ===", cfg.calisma_suresi_sn);
-
-    dedektor_son_tarama();                  /* Son anlardaki kilitlenmeyi de yakala */
 
     /* 5) Kapanış: önce herkese "kapanıyoruz" de, sonra tamponları kapatıp
      *    zillerde uyuyanları uyandır, en son herkesin bitmesini bekle */
@@ -117,12 +156,19 @@ int main(int argc, char *argv[])
     }
     pthread_join(dedektor, NULL);
 
-    double cpu_ms  = cpu_suresi_ms();       /* Kullanılan CPU süresi */
+    /* Bloke süreleri thread'ler tamamen durana kadar işlediği için, bloke
+     * ve CPU yüzdeleri tüm thread'ler bittikten sonraki toplam süreye göre
+     * hesaplanır. Böylece bir thread'in bloke yüzdesi %100'ü aşamaz. CPU
+     * yüzdesi ise tek çekirdeğe göre verildiğinden, birden fazla çekirdek
+     * kullanıldığında %100'ü aşabilir (örn. %150 = 1,5 çekirdek). */
+    double toplam_ms = gecen_ms();
+    double cpu_ms    = cpu_suresi_ms();     /* Kullanılan CPU süresi */
 
     /* 6) Performans raporu, ardından kaynakları serbest bırak */
-    performans_raporu_yazdir(&cfg, tamponlar, isciler, sure_ms, cpu_ms);
+    performans_raporu_yazdir(&cfg, tamponlar, isciler, sure_ms, toplam_ms, cpu_ms);
     for (int i = 0; i < cfg.tampon_sayisi; i++) {
         tampon_yok_et(&tamponlar[i]);
     }
+    zaman_bitir();
     return 0;
 }

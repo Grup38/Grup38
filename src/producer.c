@@ -22,17 +22,16 @@ void *uretici_calis(void *arg)
             ad, bilgi->cikti->ad, bilgi->ayar->aralik_ms);
 
     while (!kapaniyor_mu()) {
-        /* Üretilen sayı: thread no * 100000 + sıra. Örn. P1 -> 100001, 100002...
-         * Böylece logda bir sayıyı kimin ürettiği anlaşılır. */
-        int deger = bilgi->no * 100000 + (++sayac);
+        /* Üretilen sayı: thread no * 1000000 + sıra. Örn. P1 -> 1000001, 1000002...
+         * Böylece logda bir sayıyı kimin ürettiği anlaşılır. Bir üretici
+         * 999.999 öğeyi aşarsa sayaç başa döner (çakışma olmasın diye). */
+        sayac = (sayac % 999999) + 1;
+        int deger = bilgi->no * 1000000 + sayac;
 
         if (tampon_ekle(bilgi->cikti, deger, bilgi->id) != 0) {
             break;                          /* Program kapanıyor */
         }
-        bilgi->islem_sayisi++;
-        if (ayrintili_log()) {
-            log_yaz("%s, %s tamponuna %d koydu", ad, bilgi->cikti->ad, deger);
-        }
+        bilgi->islem_sayisi++;                  /* "koydu" logu tampon modülünde */
 
         ms_uyu(bilgi->ayar->aralik_ms);     /* Bir sonraki üretime kadar bekle */
     }

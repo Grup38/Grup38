@@ -8,6 +8,9 @@
 /* Programın başlangıç zamanını kaydeder. main() içinde en başta çağrılır. */
 void zaman_baslat(void);
 
+/* zaman_baslat'ın hazırladığı kaynakları serbest bırakır (program sonunda). */
+void zaman_bitir(void);
+
 /* Program başladığından beri geçen süreyi milisaniye olarak döndürür. */
 double gecen_ms(void);
 

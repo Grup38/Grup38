@@ -30,6 +30,8 @@ typedef struct {
     int  sahip;                     /* Kilidi tutan thread'in id'si, boşsa -1    */
     long alinma_sayisi;             /* Toplam kaç kez alındı                     */
     long cekisme_sayisi;            /* Alınırken kaç kez beklemek gerekti        */
+    long vazgecme_sayisi;           /* Beklerken kaç kez ALINMADAN vazgeçildi
+                                       (kurban seçilme veya kapanış)            */
 } IzlenenKilit;
 
 /* Kayıt tablosundaki bir thread satırı */

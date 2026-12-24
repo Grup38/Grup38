@@ -99,6 +99,13 @@ int tampon_ekle(Tampon *t, int deger, int id)
     }
 
     rafa_koy(t, deger);                         /* Kritik bölge */
+
+    /* Olay logu kilit bırakılmadan yazılır: böylece log sırası, tampona
+     * erişimin gerçek sırasıyla aynı olur (kritik bölgenin içinde). */
+    if (id >= 0 && ayrintili_log()) {
+        log_yaz("%s, %s tamponuna %d koydu (tamponda %d/%d)",
+                thread_adi(id), t->ad, deger, t->sayi, t->kapasite);
+    }
     kilit_birak(&t->kilit, id);                 /* Anahtarı bırak */
     return 0;
 }
@@ -121,6 +128,11 @@ int tampon_cikar(Tampon *t, int *deger, int id)
     }
 
     *deger = raftan_al(t);                      /* Kritik bölge */
+
+    if (id >= 0 && ayrintili_log()) {           /* Log kritik bölgenin içinde */
+        log_yaz("%s, %s tamponundan %d aldı (tamponda %d/%d)",
+                thread_adi(id), t->ad, *deger, t->sayi, t->kapasite);
+    }
     kilit_birak(&t->kilit, id);
     return 0;
 }
@@ -153,6 +165,10 @@ int tampon_aktar(Tampon *kaynak, Tampon *hedef, int id, int isleme_ms, int *dege
         *deger = raftan_al(kaynak);
         rafa_koy(hedef, *deger);
         aktarildi = 1;
+        if (ayrintili_log()) {                  /* Log iki kilit de elimizdeyken */
+            log_yaz("%s, %d değerini %s tamponundan %s tamponuna aktardı",
+                    thread_adi(id), *deger, kaynak->ad, hedef->ad);
+        }
     }
 
     /* 5) Kilitleri alış sırasının tersiyle bırak */

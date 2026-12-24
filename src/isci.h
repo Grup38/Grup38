@@ -21,6 +21,7 @@ typedef struct {
     Tampon *cikti;             /* Yazılacak tampon (tüketicide NULL olabilir) */
     long    islem_sayisi;      /* Üretilen / tüketilen öğe sayısı            */
     long    kurban_sayisi;     /* Kilitlenme çözmek için kaç kez geri çekildi */
+    long    yolda_kalan;       /* Kapanışta alınmış ama aktarılamamış öğe sayısı */
 } IsciBilgi;
 
 /* pthread_create ile başlatılacak thread fonksiyonları.

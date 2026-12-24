@@ -16,30 +16,30 @@
 #include "utils.h"
 
 /* Normal mod: önce al, işle, sonra (varsa) diğer tampona koy.
- * Aynı anda yalnızca BİR kilit tutulur, bu yüzden kilitlenme olamaz. */
+ * Aynı anda yalnızca bir tampon kilidi tutulur; bu yüzden mutex döngüsünden
+ * kaynaklanan kilitlenme oluşmaz. Tampon bağımlılıkları nedeniyle (dolu
+ * tamponlar birbirini beklerse) kaynak kilitlenmesi yine de oluşabilir;
+ * bunu dedektörün ikinci yöntemi tespit eder. */
 static void normal_dongu(IsciBilgi *bilgi)
 {
-    const char *ad = bilgi->ayar->ad;
-
     while (!kapaniyor_mu()) {
         int deger;
         if (tampon_cikar(bilgi->girdi, &deger, bilgi->id) != 0) {
             break;                          /* Program kapanıyor */
         }
-        bilgi->islem_sayisi++;
-        if (ayrintili_log()) {
-            log_yaz("%s, %s tamponundan %d aldı", ad, bilgi->girdi->ad, deger);
-        }
+        bilgi->islem_sayisi++;                  /* "aldı" logu tampon modülünde */
 
         ms_uyu(bilgi->ayar->aralik_ms);     /* Hesaplamayı simüle et */
 
-        /* Hem tüketen hem üreten thread ise sonucu çıktı tamponuna koy */
+        /* Hem tüketen hem üreten thread ise sonucu çıktı tamponuna koy.
+         * Not: Süre bu sırada dolarsa (öğe alınmış, henüz konmamışken) öğe
+         * çıktı tamponuna yazılmadan thread sonlanır. Bu "yoldaki" öğe girdi
+         * tamponunda çıkarılmış, çıktı tamponunda eklenmemiş olarak sayılır;
+         * performans raporunda ayrıca gösterilmesi için sayılır. */
         if (bilgi->cikti != NULL) {
             if (tampon_ekle(bilgi->cikti, deger, bilgi->id) != 0) {
-                break;
-            }
-            if (ayrintili_log()) {
-                log_yaz("%s, %d değerini %s tamponuna aktardı", ad, deger, bilgi->cikti->ad);
+                bilgi->yolda_kalan++;           /* Aktarımı tamamlanamadı */
+                break;                          /* "koydu" logu tampon modülünde */
             }
         }
     }
@@ -70,11 +70,7 @@ static void ic_ice_kilit_dongusu(IsciBilgi *bilgi)
             continue;
         }
         if (sonuc == 1) {
-            bilgi->islem_sayisi++;
-            if (ayrintili_log()) {
-                log_yaz("%s, %d değerini %s tamponundan %s tamponuna aktardı",
-                        ad, deger, bilgi->girdi->ad, bilgi->cikti->ad);
-            }
+            bilgi->islem_sayisi++;              /* "aktardı" logu tampon modülünde */
         } else {
             ms_uyu(bilgi->ayar->aralik_ms); /* Aktarılacak öğe yoktu */
         }

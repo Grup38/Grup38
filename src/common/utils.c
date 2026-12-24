@@ -38,6 +38,11 @@ void zaman_baslat(void)
     pthread_condattr_destroy(&ozellik);
 }
 
+void zaman_bitir(void)
+{
+    pthread_cond_destroy(&uyku_zili);
+}
+
 double gecen_ms(void)
 {
     struct timespec simdi;

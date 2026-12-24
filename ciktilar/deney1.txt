@@ -9,43 +9,46 @@ Tamponlar (1):
   C1   tüketici  okur: A   yazar: -   her 10 ms
   C2   tüketici  okur: A   yazar: -   her 10 ms
 ====================================
-[    0.157 ms] [DEDEKTÖR] Kilitlenme dedektörü başladı (her 200 ms'de tarar)
-[    0.255 ms] P1 başladı (üretici, A tamponuna her 10 ms'de yazacak)
-[    0.338 ms] P2 başladı (üretici, A tamponuna her 10 ms'de yazacak)
-[    0.436 ms] C1 başladı (tüketici, A tamponundan her 10 ms'de alacak)
-[    0.520 ms] C2 başladı (tüketici, A tamponundan her 10 ms'de alacak)
-[60000.737 ms] === Süre doldu (60 sn), program durduruluyor ===
-[60000.914 ms] P2 durdu (toplam 5880 öğe üretti)
-[60000.940 ms] P1 durdu (toplam 5880 öğe üretti)
-[60001.013 ms] [DEDEKTÖR] Durdu (toplam 0 kilitlenme tespit edildi)
-[60001.069 ms] C1 durdu (toplam 5880 öğe tüketti)
-[60001.179 ms] C2 durdu (toplam 5880 öğe tüketti)
+[    0.217 ms] [DEDEKTÖR] Kilitlenme dedektörü başladı (her 200 ms'de tarar)
+[    0.313 ms] P1 başladı (üretici, A tamponuna her 10 ms'de yazacak)
+[    0.414 ms] P2 başladı (üretici, A tamponuna her 10 ms'de yazacak)
+[    0.539 ms] C1 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[    0.625 ms] C2 başladı (tüketici, A tamponundan her 10 ms'de alacak)
+[60000.854 ms] === Süre doldu (60 sn), program durduruluyor ===
+[60001.052 ms] C2 durdu (toplam 5870 öğe tüketti)
+[60001.064 ms] C1 durdu (toplam 5870 öğe tüketti)
+[60001.077 ms] [DEDEKTÖR] Durdu (toplam 0 kilitlenme tespit edildi)
+[60001.098 ms] P1 durdu (toplam 5870 öğe üretti)
+[60001.123 ms] P2 durdu (toplam 5870 öğe üretti)
 
 =============== PERFORMANS RAPORU ===============
-Çalışma süresi             : 60.00 sn
-Toplam üretilen öğe        : 11760
-Toplam tüketim işlemi      : 11760 (aktarımlar dahil)
-Sistemden çıkan öğe        : 11760 (nihai tüketim)
-VERİM (throughput)         : 196.0 işlem/sn (toplam tüketim işlemi)
-Nihai verim                : 196.0 öğe/sn (sistemden çıkan öğe)
-Üretim hızı                : 196.0 öğe/sn
+Çalışma süresi             : 60.00 sn (kapanış dahil 60.00 sn)
+Toplam üretilen öğe        : 11740
+Toplam tüketim işlemi      : 11740 (aktarımlar dahil)
+Sistemden çıkan öğe        : 11740 (nihai tüketim)
+VERİM (throughput)         : 195.7 işlem/sn (toplam tüketim işlemi)
+Nihai verim                : 195.7 öğe/sn (sistemden çıkan öğe)
+Üretim hızı                : 195.7 öğe/sn
+Tamponlarda kalan öğe      : 0
+Kapanışta yolda kalan öğe  : 0 (alınmış, diğer tampona aktarılamamış)
+ÖĞE DENGESİ                : 11740 üretilen = 11740 çıkan + 0 kalan + 0 yolda -> TUTARLI
 
 Öğelerin tamponda bekleme süreleri:
-  A   eklenen:  11760  çıkarılan:  11760  ort. bekleme:     0.03 ms  en uzun:     0.23 ms  kalan: 0/6
-ORTALAMA BEKLEME SÜRESİ    : 0.03 ms (tüm tamponlar)
+  A   eklenen:  11740  çıkarılan:  11740  ort. bekleme:     0.05 ms  en uzun:     1.39 ms  kalan: 0/6
+ORTALAMA BEKLEME SÜRESİ    : 0.05 ms (tüm tamponlar)
 
 İş parçacığı bloke olma süreleri (kilit veya dolu/boş tampon beklerken):
-  P1   üretici  işlem:   5880  bloke:      82.9 ms (%  0.1)
-  P2   üretici  işlem:   5880  bloke:      79.2 ms (%  0.1)
-  C1   tüketici işlem:   5880  bloke:     234.7 ms (%  0.4)
-  C2   tüketici işlem:   5880  bloke:     232.5 ms (%  0.4)
-ORTALAMA BLOKE SÜRESİ      : 157.3 ms (thread başına, %0.3)
+  P1   üretici  işlem:   5870  bloke:      63.9 ms (%  0.1)
+  P2   üretici  işlem:   5870  bloke:      61.4 ms (%  0.1)
+  C1   tüketici işlem:   5870  bloke:     226.3 ms (%  0.4)
+  C2   tüketici işlem:   5870  bloke:     233.8 ms (%  0.4)
+ORTALAMA BLOKE SÜRESİ      : 146.3 ms (thread başına, %0.2)
 
 Kilit istatistikleri:
-  A   kilidi:  23521 kez alındı,   8375 kez çekişme (%35.6)
+  A   kilidi:  23480 kez alındı,   7048 kez çekişme (%30.0)
 
 KİLİTLENME SAYISI          : 0
 KİLİTLENME SIKLIĞI         : 0.0 / dakika
-CPU süresi                 : 1107.9 ms
-CPU KULLANIMI              : %1.85 (bir çekirdeğin yüzdesi olarak)
+CPU süresi                 : 1170.5 ms
+CPU KULLANIMI              : %1.95 (bir çekirdeğin yüzdesi olarak)
 =================================================

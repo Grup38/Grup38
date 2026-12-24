@@ -1,8 +1,15 @@
 # Grup 38 - İşletim Sistemleri Dönem Projesi Makefile
 
+# Tarifler bash ile çalışsın ve "program | tee dosya" gibi borularda program
+# hata verirse make de bunu fark edip dursun (pipefail). Linux/bash gerektirir.
+SHELL := /bin/bash
+.SHELLFLAGS := -o pipefail -c
+
 # Derleyici ve derleme bayrakları
 CC      = gcc
-CFLAGS  = -Wall -Wextra -g -pthread -Isrc -Isrc/common
+# -MMD -MP: her .c için hangi .h dosyalarını kullandığını gösteren .d dosyası
+# üretir; böylece bir .h değişince onu kullanan .c dosyaları yeniden derlenir.
+CFLAGS  = -Wall -Wextra -g -pthread -MMD -MP -Isrc -Isrc/common
 LDFLAGS = -pthread
 
 # src ve src/common altındaki tüm .c dosyaları otomatik bulunur
@@ -35,6 +42,9 @@ deneyler: $(TARGET)
 	./$(TARGET) -q config/deney4.cfg | tee ciktilar/deney4.txt
 	./$(TARGET) -q config/deney5.cfg | tee ciktilar/deney5.txt
 	./$(TARGET) config/deney3.cfg > ciktilar/deney3_ayrintili.txt
+
+# Derleyicinin ürettiği başlık bağımlılıklarını dahil et (yoksa sessizce geç)
+-include $(OBJS:.o=.d)
 
 # Derleme çıktılarını temizle
 clean:

@@ -199,12 +199,12 @@ static int tampon_kilitlenmesi_bul(const Goruntu *g, int n, int *kume)
     return tampon_bekleyen ? boyut : 0;
 }
 
-static void tara_kilitsiz(double *son_rapor_ms);
+static void tara_kilitsiz(double *son_rapor_ms, int sadece_tampon);
 
-static void tara(double *son_rapor_ms)
+static void tara(double *son_rapor_ms, int sadece_tampon)
 {
     pthread_mutex_lock(&tarama_kilidi);
-    tara_kilitsiz(son_rapor_ms);
+    tara_kilitsiz(son_rapor_ms, sadece_tampon);
     pthread_mutex_unlock(&tarama_kilidi);
 }
 
@@ -212,11 +212,25 @@ static double son_rapor_zamani = 0;
 
 void dedektor_son_tarama(void)
 {
-    tara(&son_rapor_zamani);
+    /* Son taramada YALNIZCA tampon kilitlenmesi aranır. Kilit döngüleri
+     * normal taramalarda zaten yakalanıp kurbanla çözülür; kapanıştan hemen
+     * önce yeni bir kurban seçmek anlamsızdır (kurban geri çekilemeden
+     * kapanış başlar) ve kilitlenme/kurban sayılarını tutarsız yapar. */
+    if (!kapaniyor_mu()) {
+        tara(&son_rapor_zamani, 1);
+    }
 }
 
-static void tara_kilitsiz(double *son_rapor_ms)
+/* sadece_tampon: 1 ise kilit döngüsü için kurban seçilmez ve sayılmaz */
+static void tara_kilitsiz(double *son_rapor_ms, int sadece_tampon)
 {
+    /* Normal tarama, tarama kilidini beklerken kapanış başlamış olabilir
+     * (ana thread o sırada son taramayı yapıyordur). Kapanıştan sonra yeni
+     * kurban seçmek anlamsız olduğundan bu durumda tarama yapılmaz. */
+    if (!sadece_tampon && kapaniyor_mu()) {
+        return;
+    }
+
     Goruntu g[MAKS_THREAD];
     int sonraki[MAKS_THREAD];
     int n;
@@ -263,7 +277,7 @@ static void tara_kilitsiz(double *son_rapor_ms)
     int dongu[MAKS_THREAD];
     int dongu_uzunlugu = dongu_bul(sonraki, n, dongu);
     int kurban = -1;
-    if (dongu_uzunlugu > 0) {
+    if (dongu_uzunlugu > 0 && !sadece_tampon) {
         /* Döngüdeki thread'lerden biri zaten kurban seçildiyse ve henüz
          * geri çekilmediyse, aynı kilitlenmeyi ikinci kez sayma. */
         int zaten_secildi = 0;
@@ -360,7 +374,9 @@ static void tara_kilitsiz(double *son_rapor_ms)
     }
 
     /* ---- 6) Bloke thread ve kaynak çekişmesi raporu (seyrek) ---- */
-    if (simdi - *son_rapor_ms < RAPOR_ARALIGI_MS) {
+    /* Son taramada yalnızca tampon kilitlenmesi raporlanır; bloke/çekişme
+     * satırları normal taramalarda belirli aralıklarla yazılır. */
+    if (sadece_tampon || simdi - *son_rapor_ms < RAPOR_ARALIGI_MS) {
         return;
     }
     char bloke[BLOKE_BOYUTU] = "";
@@ -406,7 +422,7 @@ void *dedektor_calis(void *arg)
         if (kapaniyor_mu()) {
             break;
         }
-        tara(&son_rapor_zamani);
+        tara(&son_rapor_zamani, 0);
     }
     log_yaz("[DEDEKTÖR] Durdu (toplam %d kilitlenme tespit edildi)", kilitlenme_sayisi);
     return NULL;

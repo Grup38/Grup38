@@ -19,7 +19,7 @@
 #include <errno.h>
 #include "config.h"
 
-#define SATIR_UZUNLUGU 256
+#define SATIR_UZUNLUGU 1024   /* Bir satırın (yorum dahil) en fazla uzunluğu */
 
 /* ---------------------------------------------------------------
  * Yardımcı fonksiyonlar (sadece bu dosyada kullanılır -> static)
@@ -141,6 +141,13 @@ static int tampon_satiri(Yapilandirma *cfg, char *satir, int satir_no)
                 satir_no, temiz_ad);
         return -1;
     }
+    for (int i = 0; i < cfg->thread_sayisi; i++) {
+        if (strcmp(cfg->threadler[i].ad, temiz_ad) == 0) {
+            fprintf(stderr, "Config hatası (satır %d): '%s' hem tampon hem thread adı olamaz\n",
+                    satir_no, temiz_ad);
+            return -1;
+        }
+    }
     if (cfg->tampon_sayisi >= MAKS_TAMPON) {
         fprintf(stderr, "Config hatası (satır %d): en fazla %d tampon tanımlanabilir\n",
                 satir_no, MAKS_TAMPON);
@@ -230,6 +237,14 @@ static int baglanti_satiri(Yapilandirma *cfg, char *satir, int satir_no)
                     satir_no, parca[0], parca[2]);
             return -1;
         }
+        if (girdi == cikti) {
+            /* A>C1>A: aynı tampona aktarım anlamsızdır; kilitlenme modunda aynı
+             * kilidi iki kez almaya çalışıp kendi kendini kilitler. */
+            fprintf(stderr, "Config hatası (satır %d): bir tüketici okuduğu tampona "
+                            "geri yazamaz (%s>%s>%s)\n",
+                    satir_no, parca[0], parca[1], parca[2]);
+            return -1;
+        }
     } else if (tampon_bul(cfg, parca[0]) >= 0) {
         /* Sol taraf bir tampon ise: A>C1 -> tüketici */
         girdi      = tampon_bul(cfg, parca[0]);
@@ -250,6 +265,12 @@ static int baglanti_satiri(Yapilandirma *cfg, char *satir, int satir_no)
 
     if (!ad_gecerli_mi(thread_adi)) {
         fprintf(stderr, "Config hatası (satır %d): geçersiz thread adı '%s'\n",
+                satir_no, thread_adi);
+        return -1;
+    }
+    if (tampon_bul(cfg, thread_adi) >= 0) {
+        /* Aynı ad hem tampon hem thread olursa satırlar belirsizleşir */
+        fprintf(stderr, "Config hatası (satır %d): '%s' hem tampon hem thread adı olamaz\n",
                 satir_no, thread_adi);
         return -1;
     }
@@ -283,10 +304,20 @@ static int zamanlama_satiri(Yapilandirma *cfg, char *satir, int satir_no)
                         "1-%d ms arasında tam sayı olmalı\n", satir_no, MAKS_ARALIK_MS);
         return -1;
     }
+    if (tampon_bul(cfg, ad) >= 0) {
+        fprintf(stderr, "Config hatası (satır %d): '%s' bir tampon adı; zamanlama yalnızca "
+                        "thread'lere verilir\n", satir_no, ad);
+        return -1;
+    }
     ThreadAyar *th = thread_bul_veya_ekle(cfg, ad);
     if (th == NULL) {
         fprintf(stderr, "Config hatası (satır %d): en fazla %d thread tanımlanabilir\n",
                 satir_no, MAKS_THREAD);
+        return -1;
+    }
+    if (th->aralik_ms > 0) {
+        fprintf(stderr, "Config hatası (satır %d): '%s' için zamanlama iki kez tanımlanmış\n",
+                satir_no, ad);
         return -1;
     }
     th->aralik_ms = aralik;
@@ -372,10 +403,20 @@ int config_oku(const char *dosya_yolu, Yapilandirma *cfg)
     char satir_tamponu[SATIR_UZUNLUGU];
     int  satir_no = 0;
     int  sonuc = 0;
+    int  deadlock_okundu = 0;      /* 'deadlock:' satırı daha önce görüldü mü */
 
     /* fgets: dosyadan bir satır okur; dosya bitince NULL döner */
     while (sonuc == 0 && fgets(satir_tamponu, sizeof(satir_tamponu), dosya) != NULL) {
         satir_no++;
+
+        /* Satır tampona sığmadıysa (sonunda '\n' yok ve dosya bitmedi) satırın
+         * geri kalanı bir sonraki fgets'e kayar ve ayrı bir satır sanılırdı. */
+        if (strchr(satir_tamponu, '\n') == NULL && !feof(dosya)) {
+            fprintf(stderr, "Config hatası (satır %d): satır çok uzun (en fazla %d karakter)\n",
+                    satir_no, SATIR_UZUNLUGU - 2);
+            sonuc = -1;
+            break;
+        }
         yorumu_sil(satir_tamponu);
         char *satir = kirp(satir_tamponu);
 
@@ -387,7 +428,16 @@ int config_oku(const char *dosya_yolu, Yapilandirma *cfg)
             sonuc = tampon_satiri(cfg, satir, satir_no);
         } else if (strchr(satir, '>') != NULL) {
             sonuc = baglanti_satiri(cfg, satir, satir_no);
+        } else if (strncmp(satir, "deadlock:", 9) == 0 && deadlock_okundu) {
+            fprintf(stderr, "Config hatası (satır %d): 'deadlock:' satırı iki kez yazılmış\n",
+                    satir_no);
+            sonuc = -1;
+        } else if (satir[0] == 't' && satir[1] == ':' && cfg->calisma_suresi_sn > 0) {
+            fprintf(stderr, "Config hatası (satır %d): 't:' satırı iki kez yazılmış\n",
+                    satir_no);
+            sonuc = -1;
         } else if (strncmp(satir, "deadlock:", 9) == 0) {
+            deadlock_okundu = 1;
             /* Kilitlenme deneyi modu: deadlock:1 açık, deadlock:0 kapalı */
             if (tam_sayi_oku(satir + 9, 0, 1, &cfg->kilitlenme_modu) != 0) {
                 fprintf(stderr, "Config hatası (satır %d): 'deadlock:1' veya 'deadlock:0' olmalı\n",
