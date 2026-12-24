@@ -84,3 +84,48 @@ Bu satır ödevdeki örnek biçimde bulunmayan, Deney 3 için eklenmiş bir seç
 
 Tasarım, senkronizasyon, kilitlenme tespit yöntemi, deneyler ve performans değerlendirmesi `docs/REPORT.pdf` dosyasındadır.
 
+
+## Proje Yapısı
+
+```
+Grup38/
+├── Makefile              Derleme ve deney hedefleri (make, make deneyler, make clean)
+├── README.md
+├── config/               Yapılandırma dosyaları
+│   ├── ornek.cfg         Ödevdeki örnek yapılandırma
+│   ├── test.cfg          Gözle izlenebilen yavaş test (5 sn)
+│   └── deney1-5.cfg      Ödevdeki beş deney
+├── ciktilar/             Deneylerin terminal çıktıları
+├── docs/
+│   └── REPORT.pdf        Teknik rapor
+└── src/
+    ├── main.c            Program akışı: config okuma, thread başlatma, kapanış, rapor
+    ├── config.c/.h       Yapılandırma dosyası ayrıştırıcısı ve doğrulaması
+    ├── buffer.c/.h       Sınırlı tampon (dairesel kuyruk, mutex, koşul değişkenleri)
+    ├── producer.c        Üretici iş parçacığı
+    ├── consumer.c        Tüketici iş parçacığı (aktaran tüketiciler dahil)
+    ├── isci.h            Üretici ve tüketicilerin ortak görev bilgisi
+    ├── kilit.c/.h        İzlenen kilit: kilit loglama ve "kim neyi bekliyor" kayıt tablosu
+    ├── deadlock.c/.h     Kilitlenme dedektörü (bekleme grafiği + tampon kilitlenmesi)
+    ├── metrik.c/.h       Performans raporu
+    └── common/
+        └── utils.c/.h    Loglama, milisaniyelik uyku, zaman ve CPU ölçümü
+```
+
+## Ölçülen Metrikler
+
+| Metrik | Açıklama |
+| --- | --- |
+| Verim | Saniyedeki toplam tüketim işlemi (aktarımlar dahil) |
+| Nihai verim | Saniyede sistemden çıkan öğe sayısı |
+| Ortalama bekleme süresi | Bir öğenin tampona konmasıyla alınması arasındaki ortalama süre |
+| Bloke olma süresi | Her iş parçacığının kilit veya dolu/boş tampon bekleyerek geçirdiği süre |
+| Kilitlenme sayısı ve sıklığı | Dedektörün tespit ettiği kilitlenmeler, dakika başına |
+| CPU kullanımı | Kullanılan işlemci süresinin gerçek süreye oranı (tek çekirdeğe göre) |
+| Öğe dengesi | Üretilen = sistemden çıkan + tamponlarda kalan + kapanışta yolda kalan |
+
+## Notlar
+
+- Ödevde zamanlamanın `sleep()` ile yapılması istenmektedir. `sleep()` yalnızca tam saniye bekleyebildiği ve yarıda kesilemediği için aynı görevi gören, milisaniye hassasiyetinde ve program kapanırken hemen uyandırılabilen bir uyku fonksiyonu (`ms_uyu`) kullanılmıştır.
+- Kilitlenme dedektörü 200 ms'de bir tarama yapar. Tampon kaynaklı kilitlenmeler, yanlış alarmı önlemek için ilgili iş parçacıklarının tamamı en az 500 ms beklediğinde raporlanır.
+- Kilit çekişme oranı iş parçacıklarının zamanlamasına bağlı olduğundan farklı bilgisayarlarda farklı çıkabilir.
