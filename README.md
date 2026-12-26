@@ -17,7 +17,7 @@ Bu proje, belirli sayıda üretici ve tüketici iş parçacığının sınırlı
 * Linux veya Windows üzerinde WSL (Ubuntu). Proje WSL 2 / Ubuntu üzerinde geliştirilip test edilmiştir.
 * GCC, GNU Make ve bash (Ubuntu'da: `sudo apt install build-essential`)
 
-Not: Kod, Linux/glibc'de bulunan `pthread\_mutex\_timedlock` ve `pthread\_condattr\_setclock` fonksiyonlarını kullanır. Bu nedenle macOS'ta derlenmez.
+Not: Kod, Linux/glibc'de bulunan `pthread_mutex_timedlock` ve `pthread_condattr_setclock` fonksiyonlarını kullanır. Bu nedenle macOS'ta derlenmez.
 
 ## Derleme
 
@@ -25,19 +25,19 @@ Not: Kod, Linux/glibc'de bulunan `pthread\_mutex\_timedlock` ve `pthread\_condat
 make
 ```
 
-Çalıştırılabilir dosya proje ana klasöründe `uretici\_tuketici` adıyla oluşur. Derleme çıktılarını silmek için `make clean` kullanılır.
+Çalıştırılabilir dosya proje ana klasöründe `uretici_tuketici` adıyla oluşur. Derleme çıktılarını silmek için `make clean` kullanılır.
 
 ## Çalıştırma
 
 ```
-./uretici\_tuketici \[-q] <config\_dosyasi>
+./uretici_tuketici [-q] <config_dosyasi>
 ```
 
 Örnekler:
 
 ```
-./uretici\_tuketici config/ornek.cfg       # ayrıntılı log ile
-./uretici\_tuketici -q config/deney1.cfg   # sessiz mod
+./uretici_tuketici config/ornek.cfg       # ayrıntılı log ile
+./uretici_tuketici -q config/deney1.cfg   # sessiz mod
 ```
 
 * **Ayrıntılı mod (varsayılan):** Her üretme, tüketme, kilit alma/bırakma ve bekleme olayı zaman damgasıyla loglanır.
@@ -56,7 +56,7 @@ make deneyler
 |`ciktilar/deney1.txt`|Deney 1 – Düşük yük|
 |`ciktilar/deney2.txt`|Deney 2 – Yüksek yük|
 |`ciktilar/deney3.txt`|Deney 3 – Kilitlenme|
-|`ciktilar/deney3\_ayrintili.txt`|Deney 3 – ayrıntılı log (kilit olayları ve kilitlenme raporları)|
+|`ciktilar/deney3_ayrintili.txt`|Deney 3 – ayrıntılı log (kilit olayları ve kilitlenme raporları)|
 |`ciktilar/deney4.txt`|Deney 4 – Darboğaz|
 |`ciktilar/deney5.txt`|Deney 5 – Döngüsel bağımlılık|
 
@@ -66,7 +66,7 @@ Her satır bir tanım içerir. `//` sonrası yorum olarak kabul edilir.
 
 |Satır|Anlamı|
 |-|-|
-|`A\[22]`|A adında, 22 öğe kapasiteli tampon|
+|`A[22]`|A adında, 22 öğe kapasiteli tampon|
 |`t:20`|Program 20 saniye çalışır|
 |`P1>A`|P1 üreticisi A tamponuna yazar|
 |`A>C1`|C1 tüketicisi A tamponundan okur|
@@ -126,6 +126,6 @@ Grup38/
 
 ## Notlar
 
-- Ödevde zamanlamanın `sleep()` ile yapılması istenmektedir. `sleep()` yalnızca tam saniye bekleyebildiği ve yarıda kesilemediği için aynı görevi gören, milisaniye hassasiyetinde ve program kapanırken hemen uyandırılabilen bir uyku fonksiyonu (`ms_uyu`) kullanılmıştır.
+- Ödevde zamanlamanın `sleep()` ile yapılması istenmektedir. `sleep()` yalnızca tam saniye hassasiyetinde çalıştığı ve program kapanırken kontrollü biçimde uyandırmaya uygun olmadığı için aynı görevi gören, milisaniye hassasiyetinde ve program kapanırken hemen uyandırılabilen bir uyku fonksiyonu (`ms_uyu`) kullanılmıştır.
 - Kilitlenme dedektörü 200 ms'de bir tarama yapar. Tampon kaynaklı kilitlenmeler, yanlış alarmı önlemek için ilgili iş parçacıklarının tamamı en az 500 ms beklediğinde raporlanır.
 - Kilit çekişme oranı iş parçacıklarının zamanlamasına bağlı olduğundan farklı bilgisayarlarda farklı çıkabilir.
